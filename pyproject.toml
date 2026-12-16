@@ -1,17 +1,14 @@
-
-
-
 [project]
 name = "nanofaust"
 version = "0.1.0"
-description = "A Python extension module built with nanobind"
+description = "Minimal nanobind wrapper of the Faust LLVM backend (statically linked)"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
     { name = "Shakeeb Alireza", email = "shakfu@users.noreply.github.com" }
 ]
 requires-python = ">=3.10"
-keywords = ["nanobind", "python", "extension"]
+keywords = ["faust", "llvm", "dsp", "audio", "nanobind"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
@@ -27,6 +24,7 @@ classifiers = [
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",
+    "numpy",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
@@ -44,8 +42,8 @@ cmake.define = {}
 cmake.build-type = "Release"
 cmake.source-dir = "."
 sdist.include = []
-sdist.exclude = []
-wheel.exclude = []
+sdist.exclude = ["thirdparty"]
+wheel.exclude = ["*.cpp"]
 
 [tool.mypy]
 strict = true

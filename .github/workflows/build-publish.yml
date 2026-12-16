@@ -24,7 +24,8 @@ concurrency:
 env:
   CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"
   CIBW_SKIP: "*-musllinux_* pp*"
-  CIBW_TEST_REQUIRES: pytest
+  CIBW_TEST_REQUIRES: pytest numpy
+  CIBW_BEFORE_ALL: python3 scripts/setup_faust.py
   CIBW_TEST_COMMAND: pytest {project}/tests -v
 
 jobs:
@@ -62,6 +63,12 @@ jobs:
         uses: pypa/cibuildwheel@v4.2
         env:
           CIBW_ARCHS_LINUX: x86_64 aarch64
+          # gcc-toolset-14 links the GCC 14 libstdc++ symbols the prebuilt lib needs.
+          CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
+          CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
+          CIBW_BEFORE_ALL_LINUX: >-
+            dnf -y install zlib-devel ncurses-devel &&
+            python3 scripts/setup_faust.py
 
       - name: Upload wheels
         uses: actions/upload-artifact@v7
@@ -79,7 +86,9 @@ jobs:
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.2
         env:
-          CIBW_ARCHS_MACOS: x86_64 arm64
+          # setup_faust.py fetches the host-arch lib only; x86_64 needs an Intel runner.
+          CIBW_ARCHS_MACOS: arm64
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
 
       - name: Upload wheels
         uses: actions/upload-artifact@v7
@@ -88,27 +97,9 @@ jobs:
           path: wheelhouse/*.whl
           retention-days: 14
 
-  build-wheels-windows:
-    name: Build wheels (Windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2
-        env:
-          CIBW_ARCHS_WINDOWS: AMD64
-
-      - name: Upload wheels
-        uses: actions/upload-artifact@v7
-        with:
-          name: wheels-windows
-          path: wheelhouse/*.whl
-          retention-days: 14
-
   collect-artifacts:
     name: Collect all build artifacts
-    needs: [build-sdist, build-wheels-linux, build-wheels-macos, build-wheels-windows]
+    needs: [build-sdist, build-wheels-linux, build-wheels-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Download sdist
@@ -127,12 +118,6 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: wheels-macos
-          path: dist/
-
-      - name: Download Windows wheels
-        uses: actions/download-artifact@v8
-        with:
-          name: wheels-windows
           path: dist/
 
       - name: List all artifacts

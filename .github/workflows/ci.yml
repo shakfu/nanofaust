@@ -29,8 +29,13 @@ jobs:
       - name: Set up Python
         run: uv python install 3.13
 
+      - name: Fetch static libfaust+LLVM
+        run: python3 scripts/setup_faust.py
+
       - name: Install dependencies
         run: uv sync --dev
+        env:
+          CXX: g++-14
 
       - name: Lint with ruff
         run: uv run ruff check src/ tests/
@@ -51,7 +56,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No Windows: the prebuilt libfaustwithllvm.lib is not MSVC ABI compatible.
+        os: [ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.13"]
 
     steps:
@@ -64,6 +70,14 @@ jobs:
 
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
+
+      - name: Fetch static libfaust+LLVM
+        run: python3 scripts/setup_faust.py
+
+      # The prebuilt Linux libfaustwithllvm.a references GCC 14 libstdc++ symbols.
+      - name: Use GCC 14 (Linux)
+        if: runner.os == 'Linux'
+        run: echo "CXX=g++-14" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: uv sync

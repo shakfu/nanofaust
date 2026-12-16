@@ -223,3 +223,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# libfaust prefix from scripts/setup_faust.py
+thirdparty/

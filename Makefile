@@ -4,26 +4,34 @@
 # This Makefile wraps common build commands for convenience.
 # The actual build is handled by scikit-build-core via pyproject.toml
 
-.PHONY: all sync build rebuild test lint lint-check format format-check \
+.PHONY: all faust sync build rebuild test lint lint-check format format-check \
         typecheck qa clean distclean wheel sdist dist check publish-test \
         publish upgrade coverage coverage-html docs release help
+
+LIBFAUST := thirdparty/faust/lib/libfaustwithllvm.a
 
 # Default target
 all: build
 
+# Fetch the prebuilt static libfaust + LLVM (FAUST_FROM=<prefix> copies a local install)
+$(LIBFAUST):
+	@python3 scripts/setup_faust.py $(if $(FAUST_FROM),--from $(FAUST_FROM))
+
+faust: $(LIBFAUST)
+
 # Sync environment (initial setup, installs dependencies + package)
-sync:
+sync: $(LIBFAUST)
 	@uv sync
 
 # Build/rebuild the extension after code changes
-build:
+build: $(LIBFAUST)
 	@uv sync --reinstall-package nanofaust
 
 # Alias for build
 rebuild: build
 
 # Run tests
-test:
+test: $(LIBFAUST)
 	@uv run pytest tests/ -v
 
 # Lint with ruff (applies fixes)
@@ -114,12 +122,13 @@ clean:
 
 # Clean everything including CMake cache
 distclean: clean
-	@rm -rf CMakeCache.txt CMakeFiles/
+	@rm -rf CMakeCache.txt CMakeFiles/ thirdparty/
 
 # Show help
 help:
 	@echo "Available targets:"
 	@echo "  all          - Build/rebuild the extension (default)"
+	@echo "  faust        - Fetch static libfaust+LLVM (FAUST_FROM=<prefix> to copy)"
 	@echo "  sync         - Sync environment (initial setup)"
 	@echo "  build        - Rebuild extension after code changes"
 	@echo "  rebuild      - Alias for build"
