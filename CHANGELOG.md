@@ -17,15 +17,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `from_machine` rejects data without a Mach-O, ELF, or COFF header. LLVM aborts the process on machine code it cannot parse, and wrong-format input is the common case. Truncated objects still abort.
 
 - The Faust `*.lib` libraries are vendored in `src/nanofaust/libraries`, as cyfaust does, so the source tree carries them. `examples/` is left out.
+
 - The embedded-target `platform.lib` stays in `libraries/embedded`, mirroring upstream, and is exposed as `EMBEDDED_DIR`. Flattening it would overwrite the generic `platform.lib`.
+
 - The bundled library path goes before user `args`, because libfaust gives later `-I` paths precedence. Appended after them, it shadowed every user override.
+
 - Stable ABI: CPython 3.12+ shares one `cp312-abi3` wheel per platform, built with nanobind's `STABLE_ABI` and `wheel.py-api`. Each wheel is 25-36 MB, so one abi3 wheel per platform replaces four. Free-threaded builds cannot use abi3 and keep `cp314t`/`cp315t` wheels.
+
 - Releases publish wheels only. An sdist cannot build without the 161 MB prebuilt `libfaustwithllvm.a`, and the alternative, downloading it during `pip install`, was rejected.
+
 - Compiling, serializing, and `compute` release the GIL. libfaust keeps global compiler and cache state, so one mutex serializes all calls into it. Compiles therefore run one at a time, but other Python threads keep running.
+
 - Declared free-threaded (`FREE_THREADED`), so importing on 3.13t and later no longer re-enables the GIL. The library directory is now read and written under the libfaust mutex, which removes the last unlocked shared state.
+
 - `compute`, `init`, and the instance resets hold a per-`Dsp` mutex. Concurrent `compute` on one instance would race on its delay-line indices. `set_param` stays unlocked, matching the Faust control model.
+
 - No LLVM `target` parameter; code is always generated for this machine. With the prebuilt libfaust, a foreign-arch target aborts the process: an LLVM fatal error on export, or SIGILL at factory creation, which appears to run the generated code. A same-arch, other-OS target gives inconsistent object formats.
+
 - `examples/`: one script per feature, run by `tests/test_examples.py`. The object-linking example checks a C host's output against `Dsp.compute`.
+
 - `scripts/setup_faust.py` (`make faust`) fetches the official Faust 2.95.5 release for macOS or Linux. `--libraries` also refreshes the vendored libraries. That step is opt-in because the Linux source tarball lacks 10 of the 55, and a Linux CI run would have stripped them from the wheels. Windows is unsupported because the prebuilt library is not MSVC ABI compatible.
 
 - `_core.pyi`: a nanobind-generated stub, so type checkers resolve `nanofaust._core` from the source tree. `make stubs` regenerates it, and `tests/test_stub.py` fails when it is stale. Buffer arguments are typed `Buffer`, so DLPack-only objects work at runtime but fail type checks.

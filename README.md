@@ -36,14 +36,20 @@ dsp.compute([], [out])          # planar, stdlib only
 ```
 
 - The Faust `*.lib` libraries are vendored in `src/nanofaust/libraries` (Faust 2.95.5, about 3 MB). Their path is exposed as `nanofaust.LIBRARY_DIR` and passed as `-I` on every compile. A user `-I` path in `args` overrides them.
+
 - `nanofaust.EMBEDDED_DIR` (`libraries/embedded`, as upstream) holds Faust's `platform.lib` for embedded targets. It fixes `SR` at 48000 and shrinks the oscillator tables. Pass `args=["-I", str(nanofaust.EMBEDDED_DIR)]` to use it.
 
 - Threads: compiling, serialization, and `compute` run without the GIL.
   - libfaust's global state allows one compile or serialization call at a time.
+
   - Calls on one `Dsp` are serialized.
+
   - `set_param` is unlocked, so a control thread can change values during `compute`.
+
   - The module supports free-threaded CPython (3.13t and later) and does not re-enable the GIL.
+
 - Code is generated for this machine only. There is no `target` parameter: the prebuilt libfaust aborts the process when asked for another CPU architecture.
+
 - Single precision only. `-double`, `-quad`, and `-fx` raise `ValueError`.
 
 See [`examples/`](examples/README.md) for a script per feature, including linking the machine code into a C program.
