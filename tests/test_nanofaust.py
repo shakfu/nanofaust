@@ -2,7 +2,14 @@
 
 import array
 import json
+import os
+import subprocess
+import sys
+import sysconfig
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -34,6 +41,23 @@ def test_version_and_target() -> None:
 
 def test_bundled_libraries() -> None:
     assert (nanofaust.LIBRARY_DIR / "stdfaust.lib").is_file()
+    assert (nanofaust.EMBEDDED_DIR / "platform.lib").is_file()
+
+
+def sample_rate_seen(args: list[str]) -> float:
+    dsp = Factory.from_string(
+        'import("stdfaust.lib"); process = ma.SR;', "sr", args
+    ).create_dsp()
+    dsp.init(44100)
+    out = zeros(1, 1)
+    dsp.compute(zeros(0, 1), out)
+    return float(out[0, 0])
+
+
+def test_embedded_platform_override() -> None:
+    # The embedded platform.lib fixes SR at 48000; user -I paths override LIBRARY_DIR.
+    assert sample_rate_seen([]) == 44100
+    assert sample_rate_seen(["-I", str(nanofaust.EMBEDDED_DIR)]) == 48000
 
 
 def test_factory_metadata(gain: Factory) -> None:
@@ -178,7 +202,8 @@ def test_compute_rejects_bad_buffers(gain: Factory) -> None:
     with pytest.raises(TypeError):
         dsp.compute([ones], [memoryview(floats([0.0] * 8))[::2]])  # strided
     with pytest.raises(TypeError):
-        dsp.compute([ones], [1.0])
+        not_buffers: Any = [1.0]  # wrong on purpose
+        dsp.compute([ones], not_buffers)
     with pytest.raises(ValueError, match="channels"):
         dsp.compute([ones, ones], [floats([0.0] * 4)])
     with pytest.raises(ValueError, match="frames"):
@@ -272,3 +297,85 @@ def test_dsp_outlives_factory_reference() -> None:
     out = zeros(1, 8)
     dsp.compute(np.ones((1, 8), dtype=np.float32), out)
     np.testing.assert_allclose(out, 0.5)
+
+
+# -- GIL release and concurrency ---------------------------------------------
+
+ZITA = 'import("stdfaust.lib"); process = dm.zita_light;'
+
+
+def test_gil_released() -> None:
+    # The probe needs the GIL on; PYTHON_GIL=1 forces it on free-threaded builds.
+    probe = Path(__file__).parent / "gil_probe.py"
+    proc = subprocess.run(
+        [sys.executable, str(probe)],
+        env={**os.environ, "PYTHON_GIL": "1"},
+        check=False,  # asserted below, to show stderr on failure
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.split() == [
+        "python:held",
+        "compile:released",
+        "compute:released",
+    ]
+
+
+def test_module_keeps_gil_disabled() -> None:
+    # The module declares free-threading support, so importing it must not enable the GIL.
+    code = (
+        "import sys, nanofaust; print(getattr(sys, '_is_gil_enabled', lambda: None)())"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-W", "error::RuntimeWarning", "-c", code],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    if sysconfig.get_config_var("Py_GIL_DISABLED"):
+        assert proc.stdout.strip() == "False"
+
+
+def test_concurrent_compiles() -> None:
+    # Distinct sources defeat libfaust's factory cache, so each thread really compiles.
+    def build(k: int) -> float:
+        dsp = Factory.from_string(f"process = *({k});", f"mul{k}").create_dsp()
+        dsp.init(48000)
+        out = zeros(1, 4)
+        dsp.compute(np.ones((1, 4), dtype=np.float32), out)
+        return float(out[0, 0])
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(build, range(32))) == [float(k) for k in range(32)]
+
+
+def test_concurrent_compute_on_one_instance(gain: Factory) -> None:
+    # Calls on one instance are serialized; each must still see a consistent result.
+    dsp = gain.create_dsp()
+    dsp.init(48000)
+
+    def run(_: int) -> bool:
+        out = zeros(1, 10_000)
+        dsp.compute(np.ones((1, 10_000), dtype=np.float32), out)
+        return bool(np.all(out == 0.5))
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(run, range(64)))
+
+
+def test_no_target_parameter(gain: Factory) -> None:
+    # Foreign-arch targets abort the process in the prebuilt libfaust, so none is exposed.
+    # Type checkers reject `target` too; Any lets the call reach the runtime check.
+    target: dict[str, Any] = {"target": ""}
+    calls: list[Callable[[], object]] = [
+        lambda: Factory.from_string(GAIN, **target),
+        lambda: Factory.from_machine(gain.to_machine(), **target),
+        lambda: gain.to_machine(**target),
+        lambda: gain.write_object_file("x.o", **target),
+    ]
+    for call in calls:
+        with pytest.raises(TypeError):
+            call()

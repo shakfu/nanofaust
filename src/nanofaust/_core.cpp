@@ -2,11 +2,13 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
+#include <nanobind/stl/map.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include <algorithm>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -65,41 +67,80 @@ struct Channels {
     }
 };
 
-// Faust library directory appended as "-I <dir>" to every compile; set by __init__.py.
+// Faust library directory passed as "-I <dir>" to every compile; set by __init__.py.
+// Guarded by g_faust (declared below), like all libfaust state.
 static std::string g_library_dir;
 
+// libfaust gives later -I paths precedence, so the library dir goes first and user
+// paths (e.g. EMBEDDED_DIR) override it.
 static std::vector<const char*> make_argv(const std::vector<std::string>& args) {
     std::vector<const char*> argv;
     argv.reserve(args.size() + 2);
-    for (const auto& a : args) argv.push_back(a.c_str());
     if (!g_library_dir.empty()) {
         argv.push_back("-I");
         argv.push_back(g_library_dir.c_str());
     }
+    for (const auto& a : args) argv.push_back(a.c_str());
     return argv;
+}
+
+// libfaust keeps global compiler and factory-cache state, so every call into it holds
+// g_faust. Lock order: release the GIL (detach, on free-threaded builds) before taking a
+// mutex, and never wait for the GIL while holding one. Destructors stay attached and only
+// take g_faust; its holders are always detached, so a stop-the-world pause cannot stall them.
+static std::mutex g_faust;
+
+// Run f without the GIL, holding g_faust. f must not touch Python objects.
+template <typename F>
+static auto faust_nogil(F&& f) {
+    nb::gil_scoped_release release;
+    std::lock_guard<std::mutex> lock(g_faust);
+    return f();
 }
 
 struct Factory {
     llvm_dsp_factory* ptr;
 
-    explicit Factory(llvm_dsp_factory* p) : ptr(p) {
-        // FAUSTFLOAT zones and compute buffers are float in this module.
-        std::istringstream opts(ptr->getCompileOptions());
-        for (std::string tok; opts >> tok;) {
-            if (tok == "-double" || tok == "-quad" || tok == "-fx") {
-                deleteDSPFactory(ptr);
-                ptr = nullptr;
-                throw nb::value_error("nanofaust supports single precision only");
-            }
-        }
-    }
+    explicit Factory(llvm_dsp_factory* p) : ptr(p) {}
     Factory(const Factory&) = delete;
     Factory& operator=(const Factory&) = delete;
     // libfaust refcounts cached factories; each Factory holds one reference.
     ~Factory() {
-        if (ptr) deleteDSPFactory(ptr);
+        std::lock_guard<std::mutex> lock(g_faust);
+        deleteDSPFactory(ptr);
     }
 };
+
+// FAUSTFLOAT zones and compute buffers are float in this module.
+static bool single_precision(llvm_dsp_factory* p) {
+    std::istringstream opts(p->getCompileOptions());
+    for (std::string tok; opts >> tok;)
+        if (tok == "-double" || tok == "-quad" || tok == "-fx") return false;
+    return true;
+}
+
+// LLVM target for every compile and export: "" means this machine. Not exposed: the
+// prebuilt libfaust aborts the process (LLVM fatal error or SIGILL) on foreign-arch targets.
+static const std::string kHostTarget;
+
+// Run create(error) without the GIL and wrap the result, or raise.
+template <typename Create>
+static Factory* make_factory(Create&& create, const std::string& what) {
+    std::string error;
+    bool wrong_precision = false;
+    llvm_dsp_factory* p = faust_nogil([&] {
+        llvm_dsp_factory* f = create(error);
+        if (f && !single_precision(f)) {
+            deleteDSPFactory(f);
+            f = nullptr;
+            wrong_precision = true;
+        }
+        return f;
+    });
+    if (wrong_precision) throw nb::value_error("nanofaust supports single precision only");
+    if (!p) throw std::runtime_error(error.empty() ? "cannot create factory from " + what : error);
+    return new Factory(p);
+}
 
 // libfaust exchanges bitcode and machine code as base64 strings; Python sees raw bytes.
 static nb::bytes decode64(const std::string& s) {
@@ -132,11 +173,6 @@ static void check_object_header(nb::handle data) {
     throw nb::value_error("machine code is not an object file (Mach-O, ELF, or COFF)");
 }
 
-static Factory* checked(llvm_dsp_factory* p, const std::string& error, const std::string& what) {
-    if (!p) throw std::runtime_error(error.empty() ? "cannot create factory from " + what : error);
-    return new Factory(p);
-}
-
 // MapUI that raises on an unknown key instead of printing to stderr.
 struct ParamUI : MapUI {
     FAUSTFLOAT* zone(const std::string& key) {
@@ -151,10 +187,25 @@ struct ParamUI : MapUI {
 struct Dsp {
     std::unique_ptr<llvm_dsp> ptr;
     ParamUI ui;
+    // Serializes state-changing calls on this instance; concurrent compute would race on
+    // delay-line indices. set_param stays unlocked, as in any Faust host.
+    std::mutex mutex;
 
     explicit Dsp(llvm_dsp* p) : ptr(p) {
         if (!ptr) throw std::runtime_error("cannot create DSP instance");
         ptr->buildUserInterface(&ui);
+    }
+    ~Dsp() {
+        std::lock_guard<std::mutex> lock(g_faust);
+        ptr.reset();
+    }
+
+    // Run f without the GIL, holding this instance's mutex.
+    template <typename F>
+    void nogil(F&& f) {
+        nb::gil_scoped_release release;
+        std::lock_guard<std::mutex> lock(mutex);
+        f();
     }
 
     void compute(nb::handle inputs, nb::handle outputs) {
@@ -164,113 +215,141 @@ struct Dsp {
         if (!in.ptrs.empty() && !out.ptrs.empty() && in.frames != out.frames)
             throw nb::value_error("inputs and outputs must have the same number of frames");
         if (count > size_t(INT32_MAX)) throw nb::value_error("too many frames");
-        // Faust takes non-const input pointers but only reads them.
-        ptr->compute(int(count), const_cast<float**>(in.ptrs.data()), out.ptrs.data());
+        // Faust takes non-const input pointers but only reads them. in and out keep the
+        // buffers referenced until the GIL is reacquired.
+        float** in_ptrs = const_cast<float**>(in.ptrs.data());
+        nogil([&] { ptr->compute(int(count), in_ptrs, out.ptrs.data()); });
     }
 };
 
 NB_MODULE(_core, m) {
     m.doc() = "Minimal wrapper of the libfaust LLVM backend";
 
-    m.def("_set_library_dir", [](const std::string& d) { g_library_dir = d; });
+    m.def("_set_library_dir", [](const std::string& d) { faust_nogil([&] { g_library_dir = d; }); });
     m.def("version", &getCLibFaustVersion, "libfaust version.");
-    m.def("machine_target", &getDSPMachineTarget, "LLVM target (triple:cpu) of this machine.");
+    m.def("machine_target", [] { return faust_nogil(getDSPMachineTarget); },
+          "LLVM target (triple:cpu) of this machine.");
 
     nb::class_<Factory>(m, "Factory", "A Faust program compiled to native code by LLVM.")
         .def_static(
             "from_string",
             [](const std::string& code, const std::string& name,
-               const std::vector<std::string>& args, const std::string& target, int opt_level) {
-                std::string error;
-                auto argv = make_argv(args);
-                return checked(createDSPFactoryFromString(name, code, int(argv.size()), argv.data(),
-                                                          target, error, opt_level),
-                               error, "string");
+               const std::vector<std::string>& args, int opt_level) {
+                return make_factory(
+                    [&](std::string& error) {
+                        auto argv = make_argv(args);  // reads g_library_dir under g_faust
+                        return createDSPFactoryFromString(name, code, int(argv.size()),
+                                                          argv.data(), kHostTarget, error,
+                                                          opt_level);
+                    },
+                    "string");
             },
             "code"_a, "name"_a = "nanofaust", "args"_a = std::vector<std::string>{},
-            "target"_a = "", "opt_level"_a = -1,
-            "Compile Faust source. target '' means this machine; opt_level -1 means maximum.")
+            "opt_level"_a = -1, "Compile Faust source. opt_level -1 means maximum.")
         .def_static(
             "from_file",
             [](const std::string& path, const std::vector<std::string>& args,
-               const std::string& target, int opt_level) {
-                std::string error;
-                auto argv = make_argv(args);
-                return checked(createDSPFactoryFromFile(path, int(argv.size()), argv.data(), target,
-                                                        error, opt_level),
-                               error, "file '" + path + "'");
+               int opt_level) {
+                return make_factory(
+                    [&](std::string& error) {
+                        auto argv = make_argv(args);
+                        return createDSPFactoryFromFile(path, int(argv.size()), argv.data(),
+                                                        kHostTarget, error, opt_level);
+                    },
+                    "file '" + path + "'");
             },
-            "path"_a, "args"_a = std::vector<std::string>{}, "target"_a = "", "opt_level"_a = -1,
+            "path"_a, "args"_a = std::vector<std::string>{}, "opt_level"_a = -1,
             "Compile a Faust source file.")
         .def_static(
             "from_bitcode",
-            [](nb::handle data, const std::string& target, int opt_level) {
-                std::string error;
-                return checked(readDSPFactoryFromBitcode(encode64(data), target, error, opt_level),
-                               error, "bitcode");
+            [](nb::handle data, int opt_level) {
+                std::string b64 = encode64(data);
+                return make_factory(
+                    [&](std::string& error) {
+                        return readDSPFactoryFromBitcode(b64, kHostTarget, error, opt_level);
+                    },
+                    "bitcode");
             },
-            "bitcode"_a, "target"_a = "", "opt_level"_a = -1,
+            "bitcode"_a, "opt_level"_a = -1,
+            nb::sig("def from_bitcode(bitcode: typing_extensions.Buffer, opt_level: int = -1)"
+                    " -> Factory"),
             "Load a factory from LLVM bitcode (bytes-like).")
         .def_static(
             "from_ir",
-            [](const std::string& s, const std::string& target, int opt_level) {
-                std::string error;
-                return checked(readDSPFactoryFromIR(s, target, error, opt_level), error, "IR");
+            [](const std::string& s, int opt_level) {
+                return make_factory(
+                    [&](std::string& error) {
+                        return readDSPFactoryFromIR(s, kHostTarget, error, opt_level);
+                    },
+                    "IR");
             },
-            "ir"_a, "target"_a = "", "opt_level"_a = -1, "Load a factory from textual LLVM IR.")
+            "ir"_a, "opt_level"_a = -1, "Load a factory from textual LLVM IR.")
         .def_static(
             "from_machine",
-            [](nb::handle data, const std::string& target) {
+            [](nb::handle data) {
                 std::string b64 = encode64(data);  // TypeError unless bytes-like
                 check_object_header(data);
-                std::string error;
-                return checked(readDSPFactoryFromMachine(b64, target, error), error,
-                               "machine code");
+                return make_factory(
+                    [&](std::string& error) {
+                        return readDSPFactoryFromMachine(b64, kHostTarget, error);
+                    },
+                    "machine code");
             },
-            "machine_code"_a, "target"_a = "", "Load a factory from machine code (bytes-like).")
-        .def_prop_ro("name", [](Factory& f) { return f.ptr->getName(); })
-        .def_prop_ro("sha_key", [](Factory& f) { return f.ptr->getSHAKey(); })
-        .def_prop_ro("dsp_code", [](Factory& f) { return f.ptr->getDSPCode(); })
-        .def_prop_ro("json", [](Factory& f) { return f.ptr->getJSON(); })
-        .def_prop_ro("compile_options", [](Factory& f) { return f.ptr->getCompileOptions(); })
-        .def_prop_ro("library_list", [](Factory& f) { return f.ptr->getLibraryList(); })
-        .def_prop_ro("warnings", [](Factory& f) { return f.ptr->getWarningMessages(); })
-        .def("to_bitcode", [](Factory& f) { return decode64(writeDSPFactoryToBitcode(f.ptr)); },
+            "machine_code"_a,
+            nb::sig("def from_machine(machine_code: typing_extensions.Buffer) -> Factory"),
+            "Load a factory from machine code (bytes-like) made on this machine.")
+        .def_prop_ro("name", [](Factory& f) { return faust_nogil([&] { return f.ptr->getName(); }); })
+        .def_prop_ro("sha_key", [](Factory& f) { return faust_nogil([&] { return f.ptr->getSHAKey(); }); })
+        .def_prop_ro("dsp_code", [](Factory& f) { return faust_nogil([&] { return f.ptr->getDSPCode(); }); })
+        .def_prop_ro("json", [](Factory& f) { return faust_nogil([&] { return f.ptr->getJSON(); }); })
+        .def_prop_ro("compile_options", [](Factory& f) { return faust_nogil([&] { return f.ptr->getCompileOptions(); }); })
+        .def_prop_ro("library_list", [](Factory& f) { return faust_nogil([&] { return f.ptr->getLibraryList(); }); })
+        .def_prop_ro("warnings", [](Factory& f) { return faust_nogil([&] { return f.ptr->getWarningMessages(); }); })
+        .def("to_bitcode",
+             [](Factory& f) {
+                 return decode64(faust_nogil([&] { return writeDSPFactoryToBitcode(f.ptr); }));
+             },
              "LLVM bitcode, as written to a .bc file.")
-        .def("to_ir", [](Factory& f) { return writeDSPFactoryToIR(f.ptr); }, "Textual LLVM IR.")
+        .def("to_ir", [](Factory& f) { return faust_nogil([&] { return writeDSPFactoryToIR(f.ptr); }); },
+             "Textual LLVM IR.")
         .def(
             "to_machine",
-            [](Factory& f, const std::string& target) {
-                return decode64(writeDSPFactoryToMachine(f.ptr, target));
+            [](Factory& f) {
+                return decode64(
+                    faust_nogil([&] { return writeDSPFactoryToMachine(f.ptr, kHostTarget); }));
             },
-            "target"_a = "", "Native machine code for target ('' means this machine).")
+            "Native machine code (an object file) for this machine.")
         .def(
             "write_object_file",
-            [](Factory& f, const std::string& path, const std::string& target) {
-                if (!writeDSPFactoryToObjectcodeFile(f.ptr, path, target))
+            [](Factory& f, const std::string& path) {
+                if (!faust_nogil(
+                        [&] { return writeDSPFactoryToObjectcodeFile(f.ptr, path, kHostTarget); }))
                     throw std::runtime_error("cannot write object file '" + path + "'");
             },
-            "path"_a, "target"_a = "", "Write a native object file (.o).")
+            "path"_a, "Write a native object file (.o) for this machine.")
         // The instance runs code owned by the factory, so it keeps the factory alive.
         .def(
-            "create_dsp", [](Factory& f) { return new Dsp(f.ptr->createDSPInstance()); },
+            "create_dsp",
+            [](Factory& f) {
+                return new Dsp(faust_nogil([&] { return f.ptr->createDSPInstance(); }));
+            },
             nb::keep_alive<0, 1>(), "Create a DSP instance.");
 
     nb::class_<Dsp>(m, "Dsp", "An instance of a compiled Faust program.")
         .def_prop_ro("num_inputs", [](Dsp& d) { return d.ptr->getNumInputs(); })
         .def_prop_ro("num_outputs", [](Dsp& d) { return d.ptr->getNumOutputs(); })
         .def_prop_ro("sample_rate", [](Dsp& d) { return d.ptr->getSampleRate(); })
-        .def("init", [](Dsp& d, int sr) { d.ptr->init(sr); }, "sample_rate"_a,
+        .def("init", [](Dsp& d, int sr) { d.nogil([&] { d.ptr->init(sr); }); }, "sample_rate"_a,
              "Initialize class tables and instance state.")
-        .def("instance_clear", [](Dsp& d) { d.ptr->instanceClear(); },
+        .def("instance_clear", [](Dsp& d) { d.nogil([&] { d.ptr->instanceClear(); }); },
              "Reset state, keep control values.")
-        .def("instance_reset_user_interface", [](Dsp& d) { d.ptr->instanceResetUserInterface(); },
+        .def("instance_reset_user_interface",
+             [](Dsp& d) { d.nogil([&] { d.ptr->instanceResetUserInterface(); }); },
              "Reset control values to their defaults.")
         .def_prop_ro("params",
                      [](Dsp& d) {
-                         nb::dict out;
-                         for (auto& [path, zone] : d.ui.getFullpathMap())
-                             out[path.c_str()] = *zone;
+                         std::map<std::string, float> out;
+                         for (auto& [path, zone] : d.ui.getFullpathMap()) out[path] = *zone;
                          return out;
                      },
                      "Control values keyed by full path.")
@@ -280,8 +359,13 @@ NB_MODULE(_core, m) {
              [](Dsp& d, const std::string& key, float value) { *d.ui.zone(key) = value; },
              "key"_a, "value"_a, "Set a control by full path, short name, or label.")
         .def("compute", &Dsp::compute, "inputs"_a, "outputs"_a,
+             nb::sig("def compute(self, "
+                     "inputs: typing_extensions.Buffer | collections.abc.Sequence[typing_extensions.Buffer], "
+                     "outputs: typing_extensions.Buffer | collections.abc.Sequence[typing_extensions.Buffer]"
+                     ") -> None"),
              "Process audio. Each argument is a C-contiguous float32 buffer shaped\n"
              "(channels, frames), or a sequence of 1-D float32 buffers, one per channel.\n"
              "Any buffer-protocol or DLPack object works (memoryview, array.array,\n"
-             "numpy). Inputs may be read-only. Buffers are never copied or converted.");
+             "numpy). Inputs may be read-only. Buffers are never copied or converted.\n"
+             "Runs without the GIL; calls on one instance are serialized.");
 }

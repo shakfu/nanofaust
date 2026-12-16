@@ -4,8 +4,8 @@
 # This Makefile wraps common build commands for convenience.
 # The actual build is handled by scikit-build-core via pyproject.toml
 
-.PHONY: all faust sync build rebuild test lint lint-check format format-check \
-        typecheck qa clean distclean wheel sdist dist check publish-test \
+.PHONY: all faust example stubs sync build rebuild test lint lint-check format format-check \
+        typecheck qa clean distclean wheel dist check publish-test \
         publish upgrade coverage coverage-html docs release help
 
 LIBFAUST := thirdparty/faust/lib/libfaustwithllvm.a
@@ -30,47 +30,58 @@ build: $(LIBFAUST)
 # Alias for build
 rebuild: build
 
+# Run every example in order (05 is a directory); output goes to build/out/
+EXAMPLES := $(sort $(wildcard examples/0*.py examples/0*/build.py))
+EXAMPLES_OUT := build/out
+
+example: $(LIBFAUST)
+	@mkdir -p $(EXAMPLES_OUT)
+	@for f in $(EXAMPLES); do \
+		echo "=== $$f"; \
+		uv run python $$f $(EXAMPLES_OUT) || exit 1; \
+	done
+
+# Regenerate the type stub for the compiled module (run after changing _core.cpp bindings)
+stubs: build
+	@uv run python -m nanobind.stubgen -q -P -m nanofaust._core -o src/nanofaust/_core.pyi
+
 # Run tests
 test: $(LIBFAUST)
 	@uv run pytest tests/ -v
 
 # Lint with ruff (applies fixes)
 lint:
-	@uv run ruff check --fix src/ tests/
+	@uv run ruff check --fix src/ tests/ examples/ scripts/
 
 # Lint with ruff (check only, no fixes)
 lint-check:
-	@uv run ruff check src/ tests/
+	@uv run ruff check src/ tests/ examples/ scripts/
 
 # Format with ruff
 format:
-	@uv run ruff format src/ tests/
+	@uv run ruff format src/ tests/ examples/ scripts/
 
 # Check formatting without modifying files
 format-check:
-	@uv run ruff format --check src/ tests/
+	@uv run ruff format --check src/ tests/ examples/ scripts/
 
 # Type check with mypy
 typecheck:
-	@uv run mypy src/nanofaust
+	@uv run mypy src/nanofaust tests/ examples/
 
 # Run a full quality assurance check (non-mutating; mirrors CI)
 qa: lint-check format-check typecheck test
 
-# Build wheel
-wheel:
+# Build wheel. No sdist target: an sdist cannot build without thirdparty/faust.
+wheel: $(LIBFAUST)
 	@uv build --wheel
-
-# Build source distribution
-sdist:
-	@uv build --sdist
 
 # Check distributions with twine
 check:
 	@uv run twine check dist/*
 
-# Build both wheel and sdist
-dist: wheel sdist check
+# Build and check the wheel
+dist: wheel check
 
 # Publish to TestPyPI
 publish-test: check
@@ -129,6 +140,8 @@ help:
 	@echo "Available targets:"
 	@echo "  all          - Build/rebuild the extension (default)"
 	@echo "  faust        - Fetch static libfaust+LLVM (FAUST_FROM=<prefix> to copy)"
+	@echo "  example      - Run all examples in order; output in build/out/"
+	@echo "  stubs        - Regenerate src/nanofaust/_core.pyi from the built module"
 	@echo "  sync         - Sync environment (initial setup)"
 	@echo "  build        - Rebuild extension after code changes"
 	@echo "  rebuild      - Alias for build"
@@ -140,8 +153,7 @@ help:
 	@echo "  typecheck    - Type check with mypy"
 	@echo "  qa           - Run full quality assurance (non-mutating: lint-check, format-check, typecheck, test)"
 	@echo "  wheel        - Build wheel distribution"
-	@echo "  sdist        - Build source distribution"
-	@echo "  dist         - Build both wheel and sdist"
+	@echo "  dist         - Build and check the wheel"
 	@echo "  check        - Check distributions with twine"
 	@echo "  publish-test - Publish to TestPyPI"
 	@echo "  publish      - Publish to PyPI"

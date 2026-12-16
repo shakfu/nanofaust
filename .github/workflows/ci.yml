@@ -18,36 +18,44 @@ jobs:
   qa:
     name: QA (lint, typecheck, test)
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
+      # The prebuilt Linux libfaustwithllvm.a references GCC 14 libstdc++ symbols.
+      CXX: g++-14
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install link dependencies
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev libncurses-dev
+
+      - name: Cache libfaust+LLVM
+        uses: actions/cache@v4
+        with:
+          path: thirdparty/faust
+          key: faust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
+
+      - name: Fetch static libfaust+LLVM
+        run: python3 scripts/setup_faust.py
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
         with:
           enable-cache: true
 
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Fetch static libfaust+LLVM
-        run: python3 scripts/setup_faust.py
-
       - name: Install dependencies
         run: uv sync --dev
-        env:
-          CXX: g++-14
 
       - name: Lint with ruff
-        run: uv run ruff check src/ tests/
+        run: uv run ruff check src/ tests/ examples/ scripts/
 
       - name: Check formatting with ruff
-        run: uv run ruff format --check src/ tests/
+        run: uv run ruff format --check src/ tests/ examples/ scripts/
 
       - name: Type check with mypy
-        run: uv run mypy src/nanofaust tests/
+        run: uv run mypy src/nanofaust tests/ examples/
 
       - name: Run tests
-        run: uv run pytest tests/ -v --cov=src/nanofaust --cov-report=xml
+        run: uv run pytest tests/ -v
 
   build:
     name: Build (${{ matrix.os }}/${{ matrix.python-version }})
@@ -58,35 +66,41 @@ jobs:
       matrix:
         # No Windows: the prebuilt libfaustwithllvm.lib is not MSVC ABI compatible.
         os: [ubuntu-latest, macos-latest]
-        python-version: ["3.10", "3.13"]
-
+        # 3.10: version-tagged; 3.12: abi3 baseline; 3.14t: free-threaded.
+        python-version: ["3.10", "3.12", "3.14t"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Linux toolchain
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y zlib1g-dev libncurses-dev
+          echo "CXX=g++-14" >> "$GITHUB_ENV"
+
+      - name: Cache libfaust+LLVM
+        uses: actions/cache@v4
+        with:
+          path: thirdparty/faust
+          key: faust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
+
+      - name: Fetch static libfaust+LLVM
+        run: python3 scripts/setup_faust.py
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
         with:
           enable-cache: true
 
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
-
-      - name: Fetch static libfaust+LLVM
-        run: python3 scripts/setup_faust.py
-
-      # The prebuilt Linux libfaustwithllvm.a references GCC 14 libstdc++ symbols.
-      - name: Use GCC 14 (Linux)
-        if: runner.os == 'Linux'
-        run: echo "CXX=g++-14" >> "$GITHUB_ENV"
-
       - name: Install dependencies
         run: uv sync
 
-      - name: Build extension
-        run: uv build --wheel
-
       - name: Run tests
         run: uv run pytest tests/ -v
+
+      - name: Build wheel
+        run: uv build --wheel
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v7
@@ -94,25 +108,3 @@ jobs:
           name: wheel-${{ matrix.os }}-py${{ matrix.python-version }}
           path: dist/*.whl
           retention-days: 7
-
-  collect-artifacts:
-    name: Collect all artifacts
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: all-wheels
-          pattern: wheel-*
-          merge-multiple: true
-
-      - name: List collected wheels
-        run: ls -la all-wheels/
-
-      - name: Upload combined artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: all-wheels
-          path: all-wheels/
-          retention-days: 14

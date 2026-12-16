@@ -1,0 +1,26 @@
+# Examples
+
+`make example` runs them all in order. Output goes to `build/out/`; scripts that write files also take an output directory argument.
+
+| Script | Shows |
+|-|-|
+| `01_render_wav.py` | Compile, automate a control per block, render a stereo WAV. Stdlib only. |
+| `02_buffers.py` | Every buffer form `compute` accepts (numpy, `array.array`, memoryview, read-only input), and what it rejects. |
+| `03_inspect.py` | Factory metadata, the JSON UI tree, and control access by path, short name, or label. |
+| `04_machine_code_cache.py` | Cache `to_machine()` output on disk and reload it with `from_machine()`. Also bitcode and IR. |
+| `05_link_object/build.py` | Link `write_object_file()` output into a standalone C program (`host.c`). Needs `cc`. |
+| `06_threads.py` | Compile in the background, and render instances in parallel. |
+| `07_embedded.py` | Override `platform.lib` with the embedded variant via `-I`. |
+
+```bash
+uv run python examples/01_render_wav.py
+```
+
+## Using the machine code
+
+`to_machine()` and `write_object_file()` produce a native object file for this machine. There are two ways to use it:
+
+1. **Reload it in Python** (`04`). `Factory.from_machine()` takes 0.5 ms; compiling the same DSP from source takes 114 ms. Loading needs no Faust libraries. Key the cache by `nanofaust.version()` and `nanofaust.machine_target()`, because the code runs only on that CPU and libfaust version.
+2. **Link it into another program** (`05`). The object exports a C API: `allocate`, `destroy`, `classInit`, `instanceConstants`, `instanceClear`, `compute`, and `getJSON`, each suffixed with the class name. Set the name with `args=["-cn", NAME]`. The DSP state is a block of `json["size"]` bytes, and each control is a float at its `index` byte offset. C++ hosts can use Faust's `faust/dsp/llvm-dsp-adapter1.h` instead.
+
+Only load machine code you produced: LLVM aborts the process on a corrupt object. Output is always for the host CPU. The prebuilt libfaust crashes on cross-compilation, so nanofaust does not expose an LLVM target.

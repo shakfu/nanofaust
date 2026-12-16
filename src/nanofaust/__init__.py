@@ -11,12 +11,12 @@ Example:
 
 from pathlib import Path
 
-from nanofaust import _core
 from nanofaust._core import Dsp, Factory, _set_library_dir, machine_target, version
 
-# Installed beside _core, which differs from __file__'s directory in editable installs.
-LIBRARY_DIR = Path(_core.__file__).parent / "libraries"
+LIBRARY_DIR = Path(__file__).parent / "libraries"
+# platform.lib override for embedded targets: pass args=["-I", str(EMBEDDED_DIR)].
+EMBEDDED_DIR = LIBRARY_DIR / "embedded"
 _set_library_dir(str(LIBRARY_DIR))
 
-__all__ = ["LIBRARY_DIR", "Dsp", "Factory", "machine_target", "version"]
+__all__ = ["EMBEDDED_DIR", "LIBRARY_DIR", "Dsp", "Factory", "machine_target", "version"]
 __version__ = "0.1.0"

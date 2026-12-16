@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Provision a Faust prefix with the static LLVM-enabled libfaust.
 
-Fills thirdparty/faust with:
+Fills thirdparty/faust (build inputs, not committed) with:
     lib/libfaustwithllvm.a   prebuilt libfaust + LLVM (official release)
     include/faust/           headers
-    share/faust/             Faust *.lib libraries only
+
+With --libraries it also refreshes the vendored Faust *.lib libraries in
+src/nanofaust/libraries (committed; embedded/ holds the embedded-target
+platform.lib). Use it on macOS after a version bump: the macOS DMG has 55
+libraries, while the Linux source tarball lacks dx7.lib and the legacy ones (45).
 
 Sources:
     default       download the official Faust release for this platform
@@ -31,6 +35,8 @@ FAUST_VERSION = "2.95.5"
 RELEASES = f"https://github.com/grame-cncm/faust/releases/download/{FAUST_VERSION}"
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PREFIX = ROOT / "thirdparty" / "faust"
+LIBRARIES = ROOT / "src" / "nanofaust" / "libraries"
+REFRESH_LIBRARIES = False  # set by --libraries
 STATICLIB = "libfaustwithllvm.a"
 
 
@@ -47,16 +53,13 @@ def download(url: str, dest: Path) -> Path:
 
 
 def copy_libraries(src: Path, dst: Path) -> None:
-    """Copy only *.lib files, keeping the directory layout."""
-
-    def ignore(d: str, names: list[str]) -> list[str]:
-        return [n for n in names if not (Path(d, n).is_dir() or n.endswith(".lib"))]
-
-    shutil.copytree(src, dst, ignore=ignore, dirs_exist_ok=True)
-    # copytree keeps directories that held no .lib files; drop them.
-    for d in sorted(dst.rglob("*"), reverse=True):
-        if d.is_dir() and not any(d.iterdir()):
-            d.rmdir()
+    """Replace dst with src/*.lib and src/embedded/*.lib; examples/ is left out."""
+    if dst.exists():
+        shutil.rmtree(dst)
+    for sub in ("", "embedded"):
+        (dst / sub).mkdir(parents=True)
+        for f in (src / sub).glob("*.lib"):
+            shutil.copy2(f, dst / sub)
 
 
 def install(lib: Path, headers: Path, libraries: Path, prefix: Path) -> None:
@@ -68,8 +71,10 @@ def install(lib: Path, headers: Path, libraries: Path, prefix: Path) -> None:
     (prefix / "lib").mkdir(parents=True)
     shutil.copy2(lib, prefix / "lib" / STATICLIB)
     shutil.copytree(headers, prefix / "include" / "faust")
-    copy_libraries(libraries, prefix / "share" / "faust")
     log(f"installed faust {FAUST_VERSION} prefix at {prefix}")
+    if REFRESH_LIBRARIES:
+        copy_libraries(libraries, LIBRARIES)
+        log(f"refreshed {LIBRARIES.relative_to(ROOT)}")
 
 
 def from_prefix(src: Path, prefix: Path) -> None:
@@ -87,7 +92,15 @@ def from_darwin(tmp: Path, prefix: Path) -> None:
     mnt = tmp / "mnt"
     mnt.mkdir()
     subprocess.run(
-        ["hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", str(mnt), str(dmg)],
+        [
+            "hdiutil",
+            "attach",
+            "-nobrowse",
+            "-readonly",
+            "-mountpoint",
+            str(mnt),
+            str(dmg),
+        ],
         check=True,
     )
     try:
@@ -101,7 +114,7 @@ def extract_tar(archive: Path, dest: Path) -> None:
         if sys.version_info >= (3, 12):
             t.extractall(dest, filter="data")
         else:
-            t.extractall(dest)  # noqa: S202 (no filter support before 3.12)
+            t.extractall(dest)
 
 
 def from_linux(tmp: Path, prefix: Path) -> None:
@@ -117,16 +130,27 @@ def from_linux(tmp: Path, prefix: Path) -> None:
     src = sdir / f"faust-{FAUST_VERSION}"
     headers = src / "architecture" / "faust"
     # libfaust.h is not under architecture/ in the source tree.
-    shutil.copy2(src / "compiler" / "generator" / "libfaust.h", headers / "dsp" / "libfaust.h")
+    shutil.copy2(
+        src / "compiler" / "generator" / "libfaust.h", headers / "dsp" / "libfaust.h"
+    )
     install(zdir / "lib" / STATICLIB, headers, src / "libraries", prefix)
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--from", dest="src", type=Path, help="copy from an existing faust prefix")
-    p.add_argument("--prefix", type=Path, default=DEFAULT_PREFIX, help="destination prefix")
+    p.add_argument(
+        "--from", dest="src", type=Path, help="copy from an existing faust prefix"
+    )
+    p.add_argument(
+        "--prefix", type=Path, default=DEFAULT_PREFIX, help="destination prefix"
+    )
     p.add_argument("--force", action="store_true", help="reinstall if already present")
+    p.add_argument(
+        "--libraries", action="store_true", help="also refresh src/nanofaust/libraries"
+    )
     args = p.parse_args()
+    global REFRESH_LIBRARIES
+    REFRESH_LIBRARIES = args.libraries
 
     if (args.prefix / "lib" / STATICLIB).exists() and not args.force:
         log(f"{args.prefix / 'lib' / STATICLIB} exists; use --force to reinstall")

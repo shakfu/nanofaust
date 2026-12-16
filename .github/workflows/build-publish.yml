@@ -22,47 +22,40 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"
-  CIBW_SKIP: "*-musllinux_* pp*"
+  # cp312 builds one abi3 wheel (wheel.py-api); cibuildwheel reuses it for cp313-cp315
+  # and only tests it there. cp310/cp311 and free-threaded (t) builds get version tags.
+  CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-* cp314t-* cp315t-*"
+  CIBW_ENABLE: cpython-freethreading
+  CIBW_SKIP: "*-musllinux_*"
   CIBW_TEST_REQUIRES: pytest numpy
   CIBW_BEFORE_ALL: python3 scripts/setup_faust.py
   CIBW_TEST_COMMAND: pytest {project}/tests -v
 
+# Wheels only: an sdist cannot build without the 161 MB prebuilt libfaustwithllvm.a.
 jobs:
-  build-sdist:
-    name: Build source distribution
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.1
-
-      - name: Build sdist
-        run: uv build --sdist
-
-      - name: Upload sdist
-        uses: actions/upload-artifact@v7
-        with:
-          name: sdist
-          path: dist/*.tar.gz
-          retention-days: 14
-
   build-wheels-linux:
-    name: Build wheels (Linux)
-    runs-on: ubuntu-latest
+    name: Build wheels (Linux ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: aarch64, runner: ubuntu-24.04-arm } # native: no QEMU
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+      # The container mounts the checkout, so a cached prefix skips the download.
+      - name: Cache libfaust+LLVM
+        uses: actions/cache@v4
         with:
-          platforms: arm64
+          path: thirdparty/faust
+          key: faust-manylinux_2_28-${{ matrix.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2
+        uses: pypa/cibuildwheel@v4.4.0
         env:
-          CIBW_ARCHS_LINUX: x86_64 aarch64
+          CIBW_ARCHS_LINUX: ${{ matrix.arch }}
           # gcc-toolset-14 links the GCC 14 libstdc++ symbols the prebuilt lib needs.
           CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
           CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
@@ -73,18 +66,24 @@ jobs:
       - name: Upload wheels
         uses: actions/upload-artifact@v7
         with:
-          name: wheels-linux
+          name: wheels-linux-${{ matrix.arch }}
           path: wheelhouse/*.whl
           retention-days: 14
 
   build-wheels-macos:
-    name: Build wheels (macOS)
+    name: Build wheels (macOS arm64)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
 
+      - name: Cache libfaust+LLVM
+        uses: actions/cache@v4
+        with:
+          path: thirdparty/faust
+          key: faust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
+
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2
+        uses: pypa/cibuildwheel@v4.4.0
         env:
           # setup_faust.py fetches the host-arch lib only; x86_64 needs an Intel runner.
           CIBW_ARCHS_MACOS: arm64
@@ -99,34 +98,27 @@ jobs:
 
   collect-artifacts:
     name: Collect all build artifacts
-    needs: [build-sdist, build-wheels-linux, build-wheels-macos]
+    needs: [build-wheels-linux, build-wheels-macos]
     runs-on: ubuntu-latest
     steps:
-      - name: Download sdist
+      - name: Download wheels
         uses: actions/download-artifact@v8
         with:
-          name: sdist
+          pattern: wheels-*
           path: dist/
-
-      - name: Download Linux wheels
-        uses: actions/download-artifact@v8
-        with:
-          name: wheels-linux
-          path: dist/
-
-      - name: Download macOS wheels
-        uses: actions/download-artifact@v8
-        with:
-          name: wheels-macos
-          path: dist/
+          merge-multiple: true
 
       - name: List all artifacts
         run: |
-          echo "=== All build artifacts ==="
           ls -la dist/
-          echo ""
-          echo "=== Wheel count: $(ls dist/*.whl 2>/dev/null | wc -l) ==="
-          echo "=== Sdist count: $(ls dist/*.tar.gz 2>/dev/null | wc -l) ==="
+          echo "=== Wheel count: $(find dist -name '*.whl' | wc -l) ==="
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.0.1
+
+      # Fails if an abi3 wheel uses symbols outside the stable ABI or above its baseline.
+      - name: Audit abi3 wheels
+        run: uvx abi3audit --strict dist/*-abi3-*.whl
 
       - name: Upload combined artifacts
         uses: actions/upload-artifact@v7

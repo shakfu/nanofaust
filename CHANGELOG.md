@@ -2,24 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
-### Added
-
-- `Factory` and `Dsp`: wrap the libfaust LLVM backend with `libfaustwithllvm.a` linked statically. They compile Faust to native code, serialize it to bitcode, IR, machine code, or an object file, and run it on numpy buffers. The interpreter, box, and signal APIs are omitted to keep the module minimal.
-- `to_bitcode` and `to_machine` return raw `bytes`, which are an LLVM `.bc` file and a native object file. The matching `from_*` take any bytes-like object. libfaust's base64 strings are decoded at the binding boundary, so callers can write the data to files or pass it to LLVM tools directly.
-- `from_machine` rejects data without a Mach-O, ELF, or COFF header. LLVM aborts the process on machine code it cannot parse, and wrong-format input is the common case. Truncated objects still abort.
-- `scripts/setup_faust.py` (`make faust`) fetches the official Faust 2.95.5 release for macOS or Linux. Windows is unsupported because the prebuilt library is not MSVC ABI compatible.
-- `Dsp.compute` takes any buffer-protocol or DLPack object, such as memoryview, array.array, or numpy. Each side is either a 2-D `(channels, frames)` block or a sequence of 1-D per-channel buffers. Inputs may be read-only. Buffers that would need conversion raise `TypeError`, because a converted copy of `outputs` would be written and then discarded.
 
 ## [0.1.0] - 2026-12-16
 
 ### Added
 
-- Initial project structure
-- Core module with example functions
-- Test suite with pytest
-- Build system using scikit-build-core
+- `Factory` and `Dsp`: wrap the libfaust LLVM backend with `libfaustwithllvm.a` linked statically. They compile Faust to native code, serialize it to bitcode, IR, machine code, or an object file, and run it on numpy buffers. The interpreter, box, and signal APIs are omitted to keep the module minimal.
+
+- `to_bitcode` and `to_machine` return raw `bytes`, which are an LLVM `.bc` file and a native object file. The matching `from_*` take any bytes-like object. libfaust's base64 strings are decoded at the binding boundary, so callers can write the data to files or pass it to LLVM tools directly.
+
+- `from_machine` rejects data without a Mach-O, ELF, or COFF header. LLVM aborts the process on machine code it cannot parse, and wrong-format input is the common case. Truncated objects still abort.
+
+- The Faust `*.lib` libraries are vendored in `src/nanofaust/libraries`, as cyfaust does, so the source tree carries them. `examples/` is left out.
+- The embedded-target `platform.lib` stays in `libraries/embedded`, mirroring upstream, and is exposed as `EMBEDDED_DIR`. Flattening it would overwrite the generic `platform.lib`.
+- The bundled library path goes before user `args`, because libfaust gives later `-I` paths precedence. Appended after them, it shadowed every user override.
+- Stable ABI: CPython 3.12+ shares one `cp312-abi3` wheel per platform, built with nanobind's `STABLE_ABI` and `wheel.py-api`. Each wheel carries the 161-260 MB LLVM static link, so one abi3 wheel per platform replaces four. Free-threaded builds cannot use abi3 and keep `cp314t`/`cp315t` wheels.
+- Releases publish wheels only. An sdist cannot build without the 161 MB prebuilt `libfaustwithllvm.a`, and the alternative, downloading it during `pip install`, was rejected.
+- Compiling, serializing, and `compute` release the GIL. libfaust keeps global compiler and cache state, so one mutex serializes all calls into it. Compiles therefore run one at a time, but other Python threads keep running.
+- Declared free-threaded (`FREE_THREADED`), so importing on 3.13t and later no longer re-enables the GIL. The library directory is now read and written under the libfaust mutex, which removes the last unlocked shared state.
+- `compute`, `init`, and the instance resets hold a per-`Dsp` mutex. Concurrent `compute` on one instance would race on its delay-line indices. `set_param` stays unlocked, matching the Faust control model.
+- No LLVM `target` parameter; code is always generated for this machine. With the prebuilt libfaust, a foreign-arch target aborts the process: an LLVM fatal error on export, or SIGILL at factory creation, which appears to run the generated code. A same-arch, other-OS target gives inconsistent object formats.
+- `examples/`: one script per feature, run by `tests/test_examples.py`. The object-linking example checks a C host's output against `Dsp.compute`.
+- `scripts/setup_faust.py` (`make faust`) fetches the official Faust 2.95.5 release for macOS or Linux. `--libraries` also refreshes the vendored libraries. That step is opt-in because the Linux source tarball lacks 10 of the 55, and a Linux CI run would have stripped them from the wheels. Windows is unsupported because the prebuilt library is not MSVC ABI compatible.
+
+- `_core.pyi`: a nanobind-generated stub, so type checkers resolve `nanofaust._core` from the source tree. `make stubs` regenerates it, and `tests/test_stub.py` fails when it is stale. Buffer arguments are typed `Buffer`, so DLPack-only objects work at runtime but fail type checks.
+
+- `Dsp.compute` takes any buffer-protocol or DLPack object, such as memoryview, array.array, or numpy. Each side is either a 2-D `(channels, frames)` block or a sequence of 1-D per-channel buffers. Inputs may be read-only. Buffers that would need conversion raise `TypeError`, because a converted copy of `outputs` would be written and then discarded.
