@@ -44,12 +44,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The container mounts the checkout, so a cached prefix skips the download.
+      # cibuildwheel copies the checkout into the container, so fetch on the host:
+      # the cache saves it, and setup_faust.py in the container then skips.
       - name: Cache libfaust+LLVM
+        id: faust-cache
         uses: actions/cache@v6
         with:
           path: thirdparty/faust
           key: faust-manylinux_2_28-${{ matrix.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
+
+      - name: Fetch static libfaust+LLVM
+        if: steps.faust-cache.outputs.cache-hit != 'true'
+        run: python3 scripts/setup_faust.py
 
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.4.0
