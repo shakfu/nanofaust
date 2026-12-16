@@ -2,6 +2,16 @@
 
 Minimal nanobind wrapper of the [Faust](https://faust.grame.fr) LLVM backend. `libfaustwithllvm.a` is linked statically, so the wheel has no runtime dependency on Faust or LLVM. The interpreter, box, and signal APIs are not wrapped.
 
+Compile Faust code to machine code for the host CPU, and run it on numpy arrays or any buffer-protocol compatible object. Save the result as an object file to link into a C program, or as bytes that reload without recompiling.
+
+Wheels include free-threaded CPython 3.14t and 3.15t, and importing does not re-enable the GIL. `compute` releases the GIL on every build, so threads run DSPs in parallel on regular builds too.
+
+To install:
+
+```sh
+pip install nanofaust
+```
+
 ## Usage
 
 ```python
