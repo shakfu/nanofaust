@@ -46,7 +46,7 @@ jobs:
 
       # The container mounts the checkout, so a cached prefix skips the download.
       - name: Cache libfaust+LLVM
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: thirdparty/faust
           key: faust-manylinux_2_28-${{ matrix.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Cache libfaust+LLVM
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: thirdparty/faust
           key: faust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/setup_faust.py') }}
@@ -114,6 +114,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: false  # no lock file here; only runs uvx
 
       # Fails if an abi3 wheel uses symbols outside the stable ABI or above its baseline.
       - name: Audit abi3 wheels
