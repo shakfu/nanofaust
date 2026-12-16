@@ -23,4 +23,6 @@ uv run python examples/01_render_wav.py
 1. **Reload it in Python** (`04`). `Factory.from_machine()` takes 0.5 ms; compiling the same DSP from source takes 114 ms. Loading needs no Faust libraries. Key the cache by `nanofaust.version()` and `nanofaust.machine_target()`, because the code runs only on that CPU and libfaust version.
 2. **Link it into another program** (`05`). The object exports a C API: `allocate`, `destroy`, `classInit`, `instanceConstants`, `instanceClear`, `compute`, and `getJSON`, each suffixed with the class name. Set the name with `args=["-cn", NAME]`. The DSP state is a block of `json["size"]` bytes, and each control is a float at its `index` byte offset. C++ hosts can use Faust's `faust/dsp/llvm-dsp-adapter1.h` instead.
 
+   On Linux the object is not position-independent, because libfaust leaves LLVM's relocation model at the ELF default (static). Link executables with `-no-pie`. For a shared library, compile the bitcode instead: write `to_bitcode()` to `NAME.bc` and run `clang -c -fPIC NAME.bc`. The prebuilt libfaust 2.95.5 uses LLVM 23; an older clang may reject its bitcode.
+
 Only load machine code you produced: LLVM aborts the process on a corrupt object. Output is always for the host CPU. The prebuilt libfaust crashes on cross-compilation, so nanofaust does not expose an LLVM target.

@@ -85,6 +85,9 @@ def main(out: Path) -> None:
         "-o",
         str(exe),
     ]
+    if sys.platform.startswith("linux"):
+        # libfaust emits non-PIC objects on Linux; default-PIE toolchains reject them.
+        cmd.insert(1, "-no-pie")
     print("$", " ".join(cmd))
     subprocess.run(cmd, check=True)
     print(

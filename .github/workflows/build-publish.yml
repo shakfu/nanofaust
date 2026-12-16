@@ -25,7 +25,6 @@ env:
   # cp312 builds one abi3 wheel (wheel.py-api); cibuildwheel reuses it for cp313-cp315
   # and only tests it there. cp310/cp311 and free-threaded (t) builds get version tags.
   CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-* cp314t-* cp315t-*"
-  CIBW_ENABLE: cpython-freethreading
   CIBW_SKIP: "*-musllinux_*"
   CIBW_TEST_REQUIRES: pytest numpy
   CIBW_BEFORE_ALL: python3 scripts/setup_faust.py
