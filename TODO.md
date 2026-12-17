@@ -15,18 +15,21 @@
 
 - [ ] macOS x86_64 wheels: needs an Intel runner, or a `--arch` option in `setup_faust.py` to fetch the x64 DMG.
 
-- [ ] Audio support. Options, smallest first:
-  1. `examples/08_play.py` using `sounddevice` as an optional extra. No core change. The callback array is interleaved `(frames, channels)`, so it needs a planar scratch buffer and one copy per block.
+- [ ] Run several `Dsp`s in sync on one audio device. Not required for the next release.
+  - Each `AudioDevice` opens its own stream, so separate devices start at different times and can drift.
 
-  2. Accept strided per-channel views in `Dsp.compute`, so `outdata[:, i]` works without the copy. Helps any audio library and adds no dependency.
+  - Likely API: `AudioDevice` also accepts a sequence of `Dsp`s, computed in order in one callback and summed. `AudioDevice(dsp)` stays valid.
 
-  3. A native audio thread that calls `compute` without the GIL. Only this option removes GIL and GC dropouts from the audio path. Use single-file miniaudio (`miniaudio.c`/`.h`); it links only OS frameworks, so there are no system libraries to ship. Overlaps with cyfaust's RtAudio support. Prior art, neither reusable as-is:
-     - `aldakit/src/aldakit/_tsf.cpp`: nanobind, `STABLE_ABI`, miniaudio playback device. Closest template. Coupled to TinySoundFont. Link flags are in `aldakit/src/CMakeLists.txt` (CoreAudio, AudioToolbox, CoreFoundation on macOS; `pthread dl m` on Linux). It releases the GIL before taking the mutex that the audio callback also takes.
+  - To decide: sum or route channels, per-`Dsp` gain, adding or removing a `Dsp` while running, and whether one busy `Dsp` silences only itself.
 
-     - `minihost/projects/libminihost_audio/minihost_audio.c`: C device layer, coupled to `MH_Plugin`.
+  - All `Dsp`s must share one sample rate.
 
-     Both use interleaved f32. `compute` is planar, so the callback needs preallocated planar buffers and `ma_interleave_pcm_frames` (or `ma_deinterleave_pcm_frames` for input). The per-`Dsp` lock would be taken on the audio thread; a Python caller holding it causes a dropout.
+  - Workaround: combine them in one Faust program.
 
-  Decide first: is playback for listening during development (option 1) or live performance (option 3)? Measure Python-callback dropouts before building option 3.
+  - Voices of one program are already in sync: `create_dsp(nvoices=N, effect=...)`.
+
+- [ ] Test `AudioDevice` on hardware: capture on any platform, and playback on Linux. Only macOS playback has run on a real device.
+
+- [ ] Test `MidiInput` and `MidiOutput` on Linux and with hardware. They have only run with virtual ports on macOS. CI runners may lack `/dev/snd/seq`, where `tests/test_midi_ports.py` skips.
 
 ## Low

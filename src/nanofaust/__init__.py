@@ -11,12 +11,44 @@ Example:
 
 from pathlib import Path
 
-from nanofaust._core import Dsp, Factory, _set_library_dir, machine_target, version
+from nanofaust._core import (
+    AudioDevice,
+    Control,
+    Dsp,
+    Factory,
+    MidiInput,
+    MidiOutput,
+    _set_library_dir,
+    audio_devices,
+    expand,
+    machine_target,
+    midi_inputs,
+    midi_outputs,
+    version,
+)
+from nanofaust._export import generate, write_svg
 
 LIBRARY_DIR = Path(__file__).parent / "libraries"
 # platform.lib override for embedded targets: pass args=["-I", str(EMBEDDED_DIR)].
 EMBEDDED_DIR = LIBRARY_DIR / "embedded"
 _set_library_dir(str(LIBRARY_DIR))
 
-__all__ = ["EMBEDDED_DIR", "LIBRARY_DIR", "Dsp", "Factory", "machine_target", "version"]
+__all__ = [
+    "EMBEDDED_DIR",
+    "LIBRARY_DIR",
+    "AudioDevice",
+    "Control",
+    "Dsp",
+    "Factory",
+    "MidiInput",
+    "MidiOutput",
+    "audio_devices",
+    "expand",
+    "generate",
+    "machine_target",
+    "midi_inputs",
+    "midi_outputs",
+    "version",
+    "write_svg",
+]
 __version__ = "0.1.0"

@@ -51,6 +51,29 @@ def test_machine_code_cache_identical(tmp_path: Path) -> None:
     )
 
 
+def test_play_example() -> None:
+    assert "skipped periods: 0" in run(EXAMPLES / "08_play.py", "--null")
+
+
+def test_soundfile_example(tmp_path: Path) -> None:
+    assert "speed 1.0: about 440 Hz" in run(EXAMPLES / "09_soundfile.py", str(tmp_path))
+
+
+def test_synth_example(tmp_path: Path) -> None:
+    assert "of 8 voices" in run(EXAMPLES / "10_synth.py", str(tmp_path))
+    assert (tmp_path / "synth.wav").stat().st_size > 48000 * 8
+
+
+def test_export_example(tmp_path: Path) -> None:
+    run(EXAMPLES / "11_export.py", str(tmp_path))
+    assert "class Tone" in (tmp_path / "tone.h").read_text()
+    assert (tmp_path / "tone-svg" / "process.svg").is_file()
+
+
+def test_midi_output_example() -> None:
+    assert "keyon 57 1, keyon 60 1" in run(EXAMPLES / "12_midi_output.py")
+
+
 def test_embedded_example() -> None:
     out = run(EXAMPLES / "07_embedded.py")
     assert "generic: init(44100) -> ma.SR = 44100" in out

@@ -47,7 +47,9 @@ cmake.build-type = "Release"
 cmake.source-dir = "."
 sdist.include = []
 sdist.exclude = []
-wheel.exclude = ["*.cpp"]
+wheel.exclude = ["*.cpp", "*.hpp"]
+# libremidi is compiled in, and its license requires the notice in binaries.
+wheel.license-files = ["LICENSE", "thirdparty/libremidi/LICENSE.md"]
 
 [tool.mypy]
 strict = true

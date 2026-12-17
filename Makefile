@@ -31,7 +31,7 @@ build: $(LIBFAUST)
 rebuild: build
 
 # Run every example in order (05 is a directory); output goes to build/out/
-EXAMPLES := $(sort $(wildcard examples/0*.py examples/0*/build.py))
+EXAMPLES := $(sort $(wildcard examples/[0-9]*.py examples/[0-9]*/build.py))
 EXAMPLES_OUT := build/out
 
 example: $(LIBFAUST)
@@ -133,7 +133,7 @@ clean:
 
 # Clean everything including CMake cache
 distclean: clean
-	@rm -rf CMakeCache.txt CMakeFiles/ thirdparty/
+	@rm -rf CMakeCache.txt CMakeFiles/ thirdparty/faust/
 
 # Show help
 help:

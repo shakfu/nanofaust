@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15...3.31)
 project(${SKBUILD_PROJECT_NAME} VERSION ${SKBUILD_PROJECT_VERSION} LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -22,14 +22,32 @@ find_package(nanobind CONFIG REQUIRED)
 
 # STABLE_ABI: one abi3 wheel for 3.12+; nanobind skips it before 3.12 and on free-threaded builds.
 # FREE_THREADED: all libfaust calls and Dsp state are locked (see _core.cpp).
-nanobind_add_module(_core NB_STATIC STABLE_ABI FREE_THREADED src/nanofaust/_core.cpp)
-target_include_directories(_core PRIVATE "${FAUST_PREFIX}/include")
+nanobind_add_module(_core NB_STATIC STABLE_ABI FREE_THREADED
+    src/nanofaust/_core.cpp src/nanofaust/_midi.cpp src/nanofaust/_miniaudio.cpp)
+target_include_directories(_core SYSTEM PRIVATE "${FAUST_PREFIX}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/miniaudio"
+    "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libremidi/include")
+# Device I/O, decoding, and encoding only. miniaudio loads the OS audio libraries at run time, so none are linked.
+target_compile_definitions(_core PRIVATE MA_NO_GENERATION
+    MA_NO_RESOURCE_MANAGER MA_NO_NODE_GRAPH MA_NO_ENGINE)
 
 # libfaustwithllvm.a bundles LLVM, which needs zlib and terminfo from the system.
 if(APPLE)
     target_link_libraries(_core PRIVATE "${LIBFAUST}" z curses)
 else()
     target_link_libraries(_core PRIVATE "${LIBFAUST}" z tinfo pthread dl)
+endif()
+
+target_compile_definitions(_core PRIVATE LIBREMIDI_HEADER_ONLY LIBREMIDI_NO_BOOST)
+if(APPLE)
+    target_compile_definitions(_core PRIVATE LIBREMIDI_COREMIDI)
+    target_link_libraries(_core PRIVATE "-framework CoreMIDI" "-framework CoreAudio"
+        "-framework CoreFoundation")
+else()
+    # Headers only: libremidi loads libasound at run time, so it is not linked here.
+    find_package(ALSA REQUIRED)
+    target_compile_definitions(_core PRIVATE LIBREMIDI_ALSA)
+    target_include_directories(_core SYSTEM PRIVATE "${ALSA_INCLUDE_DIRS}")
 endif()
 
 target_compile_options(_core PRIVATE -Wall -Wextra)

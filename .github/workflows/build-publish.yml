@@ -65,7 +65,7 @@ jobs:
           CIBW_MANYLINUX_X86_64_IMAGE: manylinux_2_28
           CIBW_MANYLINUX_AARCH64_IMAGE: manylinux_2_28
           CIBW_BEFORE_ALL_LINUX: >-
-            dnf -y install zlib-devel ncurses-devel &&
+            dnf -y install zlib-devel ncurses-devel alsa-lib-devel &&
             python3 scripts/setup_faust.py
 
       - name: Upload wheels

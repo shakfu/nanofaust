@@ -6,6 +6,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `AudioDevice`: runs a `Dsp` on an audio device, on a native thread that never takes the GIL. A Python callback would drop out whenever the GIL or the garbage collector delayed it. When another thread holds the `Dsp`, the audio thread plays silence and counts it in `skipped`, because waiting could last a whole offline `compute`. A machine without audio raises `RuntimeError`; miniaudio's default is to fall back to silent output.
+
+- `audio_devices` lists device names, and `AudioDevice(dsp, output=..., input=...)` opens one by name. An unknown name raises `ValueError` listing the available ones. Names are matched exactly, because a partial match could open the wrong device.
+
+- `soundfile` primitives load WAV, FLAC, and MP3 files in `create_dsp`, with a `soundfile_dirs` search path. Previously they played silence with no error, because `MapUI` ignores them. A missing or unreadable file raises `RuntimeError`; Faust's own `SoundUI` loader substitutes silence, so it is not used.
+
+- Polyphony: `create_dsp(nvoices=N)` allocates voices with Faust's `mydsp_poly`, and `effect=` runs one factory after the mix. `effect` is explicit, because compiling a program's `effect` definition needs the source and flags, which reloaded factories lack.
+
+- `Dsp.midi` plays notes and drives `[midi:...]` controls. Messages are queued and applied at the start of a block, because taking the `Dsp` lock would make the audio thread skip a period.
+
+- `MidiInput` and `midi_inputs`: play a `Dsp` from MIDI ports. The default opens every port, as Faust's own applications do, because systems have no default MIDI input.
+
+- `MidiOutput` and `midi_outputs`: send `[midi:...]` bargraphs to a MIDI port, from a separate thread because sending can block.
+  - Values that round to the last one sent are skipped. Faust sends on every change of the float, so a meter would repeat itself in every block.
+
+  - Only bargraphs are sent. Faust also sends sliders and buttons, which can feed input back through a loopback port.
+
+  - Closing sends a note-off for each note still on, so the receiving instrument does not hold it.
+
+- libremidi is vendored in `thirdparty/libremidi` for the ports. It loads ALSA at run time, so Linux wheels need no ALSA library; Faust's RtMidi links it. It is pinned to upstream commit `01d8ad5`: the newest release, 5.4.3, crashes when the ALSA sequencer exists but cannot be opened. It requires C++20, and building on Linux now needs the ALSA headers.
+
+- `Dsp.controls`: range, step, kind, and metadata of each control.
+
+- `AudioDevice.record` and `stop_recording` write the output to a WAV file. A separate thread writes the file, because file writes can block the audio thread.
+
+- `generate`, `write_svg`, and `expand` wrap libfaust's other backends, block diagrams, and import inlining. `wasm` and `wast` are rejected because libfaust returns before writing all of their output.
+
+- miniaudio 0.11.26 is vendored in `thirdparty/miniaudio`. The Faust headers include 0.11.21, which lacks fixes for a ring-buffer overflow in resampled duplex audio and for ALSA playback that fails to start.
+
+### Changed
+
+- A program that declares `[nvoices:N]` now gets N voices from `create_dsp`, so it is silent until it receives notes and its control paths start with `/Polyphonic/Voices`. Pass `nvoices=0` for the previous behavior.
+
+- Unknown compile flags raise `ValueError`. libfaust ignored them and left only a warning, which was dropped.
+
+- `create_dsp` raises `RuntimeError` for a program whose soundfiles cannot be loaded. It used to succeed.
+
+- `.gitignore` and `make distclean` now cover `thirdparty/faust` only, because `thirdparty/miniaudio` and `thirdparty/libremidi` are committed.
+
+### Fixed
+
+- The process aborted at exit if a `Factory` or `Dsp` was still referenced, for example by a daemon thread. libfaust's static factory table was destroyed after an LLVM mutex that it uses. An exit handler now closes audio devices and deletes the factories first.
+
+- `-sch`, `-fm`, and `-lang` with any backend but `llvm` crashed the process, as did a flag whose value was missing at the end of `args`. All raise `ValueError`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

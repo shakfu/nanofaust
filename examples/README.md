@@ -11,6 +11,11 @@
 | `05_link_object/build.py` | Link `write_object_file()` output into a standalone C program (`host.c`). Needs `cc`. |
 | `06_threads.py` | Compile in the background, and render instances in parallel. |
 | `07_embedded.py` | Override `platform.lib` with the embedded variant via `-I`. |
+| `08_play.py` | List output devices, play on one (`--output NAME`, or the OS default), and change a control while it runs. `--null` needs no audio hardware. |
+| `09_soundfile.py` | Load a WAV with the `soundfile` primitive and play it at two speeds. Stdlib only. |
+| `10_synth.py` | An 8-voice synth with a shared reverb, played by MIDI messages and recorded to a WAV. `--live` plays it aloud, and `--keyboard` plays it from your MIDI inputs. |
+| `11_export.py` | Translate Faust to C++, draw its block diagram, and inline its imports. |
+| `12_midi_output.py` | Play another instrument from a Faust sequencer over MIDI. Lists the ports unless given one. |
 
 ```bash
 uv run python examples/01_render_wav.py

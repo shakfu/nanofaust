@@ -12,7 +12,7 @@ To install:
 pip install nanofaust
 ```
 
-Note that nanofaust does not wrap the faust interpreter, box, and signal APIs. If this is something you need, use our sibling project [cyfaust](https://github.com/shakfu/cyfaust), which wraps the interpreter and LLVM backends, the box and signal APIs, and RtAudio for audio I/O. It also supports Windows.
+Note that nanofaust does not wrap the faust interpreter, box, and signal APIs. If this is something you need, use our sibling project [cyfaust](https://github.com/shakfu/cyfaust), which wraps the interpreter and LLVM backends, the box and signal APIs, and RtAudio. It also supports Windows.
 
 ## Usage
 
@@ -47,6 +47,78 @@ out = array("f", bytes(4 * 256))
 dsp.compute([], [out])          # planar, stdlib only
 ```
 
+- Soundfiles: `create_dsp` loads the WAV, FLAC, or MP3 files that a program's `soundfile` primitives name. Relative names are tried from the working directory, then from each of `soundfile_dirs`. A missing or unreadable file raises `RuntimeError`. Files are not resampled: use the rate output of `soundfile` to correct the speed.
+
+```python
+dsp = f.create_dsp(soundfile_dirs=["samples"])
+```
+
+- `Dsp.controls`: each control's path, label, kind, range, step, and metadata such as `{"unit": "Hz"}`.
+
+- Polyphony: `create_dsp(nvoices=8)` plays notes on up to 8 voices, through the controls named `freq` (or `key`), `gain` (or `vel`, `velocity`), and `gate`. The default is the program's `declare options "[nvoices:8]"`, if any. `nvoices=0` turns voices off. Setting any other control changes every voice.
+
+- `Dsp.midi(message)`: queues a MIDI message for the start of the next block. Notes play voices, and controls with `[midi:...]` metadata follow their messages.
+
+- `MidiInput(dsp)`: plays a `Dsp` from MIDI ports, on a system thread that never takes the GIL. It opens every port present, or one named by `midi_inputs()`: `MidiInput(dsp, port="Keystation")`. Ports plugged in later are not opened.
+
+```python
+with AudioDevice(dsp), MidiInput(dsp):
+    input("Play; press Enter to stop")
+```
+
+- `MidiOutput(dsp, port=...)`: sends the bargraphs that have `[midi:...]` metadata, such as `hbargraph("level [midi:ctrl 7 1]", 0, 1)`, to a port named by `midi_outputs()`. It sends the current values, then each change, read once per computed block.
+  - The port is required, unlike for `MidiInput`, so that messages do not reach every connected instrument.
+
+  - Without a channel (`[midi:ctrl 7]`), a message goes to all 16, as in Faust.
+
+  - Sliders and buttons are not sent, unlike in Faust's own applications.
+
+  - With voices, the bargraphs of the first voice are sent. Put bargraphs in `effect` to follow the mix.
+
+- On macOS, opening MIDI occasionally fails if the last program using MIDI quit within the past few seconds. This is a fault in the system service, and only restarting your program clears it. The error says so.
+
+- Effects: `effect` runs once, after the voices are mixed. nanofaust does not look for an `effect` definition in the program; compile it with `-pn` and pass it. Its inputs must match the voice's outputs.
+
+```python
+voice = Factory.from_string(source)
+reverb = Factory.from_string(source, args=["-pn", "effect"])
+dsp = voice.create_dsp(nvoices=8, effect=reverb)
+dsp.init(48000)
+dsp.midi([0x90, 60, 100])       # note on; also accepts bytes
+```
+
+- Export: `generate(code, lang="cpp")` translates Faust to another language, `write_svg(code, out_dir)` draws its block diagram, and `expand(code)` inlines its imports. The `wasm` and `wast` backends are not supported.
+
+- Compile flags that are unknown or lack a value raise `ValueError`.
+
+- `AudioDevice(dsp)`: runs a `Dsp` on an audio device, on a native thread that never takes the GIL.
+
+```python
+import time
+from nanofaust import AudioDevice
+
+dsp.init(48000)                 # required first; sets the device rate
+with AudioDevice(dsp) as audio: # or audio.start() / audio.stop()
+    time.sleep(2)               # dsp.set_param() works while it plays
+```
+
+- `AudioDevice` opens the OS default output, and the default input if the DSP has inputs. An input and output on the same machine can feed back, so use headphones. macOS asks for microphone permission.
+
+- Audio is resampled if `dsp.sample_rate` differs from `audio.native_sample_rate`.
+
+- If another thread holds the `Dsp` (for example in `compute`), the device plays silence for that period and increments `audio.skipped`.
+
+- `block_size` is a hint in frames. `backend` picks a [miniaudio](https://miniaud.io) backend by name; `"Null"` runs without hardware.
+
+- To use another device, pass a name from `audio_devices()`. Names must match exactly. If two devices share a name, the first one opens.
+
+```python
+nanofaust.audio_devices()       # {"input": [...], "output": [...]}, OS default first
+AudioDevice(dsp, output="USB Audio", input="USB Audio")
+```
+
+- `audio.record("take.wav")` writes what the device plays to a 32-bit float WAV file, until `stop_recording()` or `stop()`.
+
 - The Faust `*.lib` libraries are vendored in `src/nanofaust/libraries` (Faust 2.95.5, about 3 MB). Their path is exposed as `nanofaust.LIBRARY_DIR` and passed as `-I` on every compile. A user `-I` path in `args` overrides them.
 
 - `nanofaust.EMBEDDED_DIR` (`libraries/embedded`, as upstream) holds Faust's `platform.lib` for embedded targets. It fixes `SR` at 48000 and shrinks the oscillator tables. Pass `args=["-I", str(nanofaust.EMBEDDED_DIR)]` to use it.
@@ -78,6 +150,6 @@ make test
 
 After a Faust version bump, run `python3 scripts/setup_faust.py --force --libraries` on macOS. It refetches the build inputs and refreshes the vendored libraries. Use macOS because the Linux source tarball lacks `dx7.lib` and the legacy libraries.
 
-`make faust FAUST_FROM=<prefix>` copies an existing Faust install prefix instead of downloading. The prefix needs `lib/libfaustwithllvm.a`, `include/faust`, and `share/faust`. On Linux, use GCC 14 or newer (`CXX=g++-14`). The prebuilt library references GCC 14 libstdc++ symbols.
+`make faust FAUST_FROM=<prefix>` copies an existing Faust install prefix instead of downloading. The prefix needs `lib/libfaustwithllvm.a`, `include/faust`, and `share/faust`. On Linux, use GCC 14 or newer (`CXX=g++-14`). The prebuilt library references GCC 14 libstdc++ symbols. Linux also needs the zlib, ncurses, and ALSA headers to build (`zlib1g-dev libncurses-dev libasound2-dev` on Debian). ALSA is loaded at run time and only the audio and MIDI classes use it.
 
 After changing a binding signature in `_core.cpp`, run `make stubs` to regenerate `src/nanofaust/_core.pyi`.
