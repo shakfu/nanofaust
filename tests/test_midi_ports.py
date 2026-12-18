@@ -63,6 +63,7 @@ port = _MidiSource("nanofaust service")
 print("ready", flush=True)
 input()
 """
+    service = None
     for _ in range(10 if sys.platform == "darwin" else 1):
         proc = subprocess.Popen(
             [sys.executable, "-c", code],
@@ -72,11 +73,14 @@ input()
         )
         assert proc.stdout
         if proc.stdout.readline():
+            service = proc
             break
         proc.communicate()
         time.sleep(0.5)
     yield
-    proc.communicate(b"\n")
+    # Without ALSA the child exits at once; it has nothing left to stop.
+    if service:
+        service.communicate(b"\n")
 
 
 @pytest.fixture
