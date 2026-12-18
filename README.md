@@ -1,6 +1,6 @@
 # nanofaust
 
-Minimal nanobind wrapper of the [Faust](https://faust.grame.fr) LLVM backend. `libfaustwithllvm.a` is linked statically, so the wheel has no runtime dependency on Faust or LLVM. 
+Minimal nanobind wrapper of the [Faust](https://faust.grame.fr) LLVM backend. `libfaustwithllvm.a` is linked statically, so the wheel has no runtime dependency on Faust or LLVM.
 
 Compile Faust code to machine code for the host CPU, and run it on numpy arrays or any buffer-protocol compatible object. Save the result as an object file to link into a C program, or as bytes that reload without recompiling.
 
