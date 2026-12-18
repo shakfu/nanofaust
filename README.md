@@ -2,9 +2,31 @@
 
 Minimal nanobind wrapper of the [Faust](https://faust.grame.fr) LLVM backend. `libfaustwithllvm.a` is linked statically, so the wheel has no runtime dependency on Faust or LLVM.
 
-Compile Faust code to machine code for the host CPU, and run it on numpy arrays or any buffer-protocol compatible object. Save the result as an object file to link into a C program, or as bytes that reload without recompiling.
+Compile Faust code to machine code for the host CPU, and run it on numpy arrays or any [buffer-protocol](https://docs.python.org/3/c-api/buffer.html) compatible object. Save the result as an object file to link into a C program, or as bytes that reload without recompiling.
 
 Wheels include free-threaded CPython 3.14t and 3.15t, and importing does not re-enable the GIL. `compute` releases the GIL on every build, so threads run DSPs in parallel on regular builds too.
+
+Key features:
+
+- Compile from a string, a `.dsp` file, LLVM bitcode or IR, or cached machine code. In `examples/04_machine_code_cache.py`, reloading machine code takes 0.5 ms and compiling from source takes 114 ms.
+
+- Run `compute` on numpy arrays, `array.array`, or any buffer-protocol or DLPack object, without copying.
+
+- Write a native object file to link into a C program.
+
+- Play a DSP on an audio device, with live input and WAV recording ([miniaudio](https://miniaud.io)).
+
+- Play a DSP from MIDI input ports, and send its bargraphs to a MIDI output port ([libremidi](https://github.com/celtera/libremidi)).
+
+- Polyphony: voice allocation, with an effect run once after the mix.
+
+- Load WAV, FLAC, and MP3 files for `soundfile` primitives.
+
+- Translate Faust to other languages, draw block diagrams, and inline imports.
+
+- The Faust 2.95.5 libraries are bundled, including the embedded-target `platform.lib`.
+
+- macOS and Linux only.
 
 To install:
 
@@ -31,13 +53,15 @@ f.to_machine()                 # bytes: a native object (Mach-O/ELF)
 f.write_object_file("osc.o")   # also: to_ir() -> str
 ```
 
-- `Factory`: `from_string`, `from_file`, `from_bitcode`, `from_ir`, `from_machine`. Compile errors raise `RuntimeError`.
+- `Factory` is a compiled program: `from_string`, `from_file`, `from_bitcode`, `from_ir`, `from_machine`. Compile errors raise `RuntimeError`. Compiler warnings are collected in `Factory.warnings`, but only with `-wall`, which also flags some correct library code.
+
+- `from_file` also looks for imports in the file's own directory, as the faust CLI does. That directory takes precedence over the Faust libraries, and a `-I` path in `args` takes precedence over both.
 
 - `from_bitcode` and `from_machine` take any bytes-like object, and `str` raises `TypeError`.
 
 - LLVM aborts the process when it cannot parse machine code. `from_machine` raises `ValueError` for data without an object-file header. Truncated or corrupt objects still abort, so do not load untrusted machine code.
 
-- `Dsp`: `params`, `get_param`, and `set_param` access controls by path, short name, or label.
+- `Dsp` is one instance of a program, from `Factory.create_dsp()`, with its own state and control values. `params`, `get_param`, and `set_param` access controls by path, short name, or label.
 
 - `Dsp.compute(inputs, outputs)`: each argument is a C-contiguous float32 buffer shaped `(channels, frames)`, or a sequence of 1-D float32 buffers, one per channel. Any buffer-protocol or DLPack object works, so numpy is optional. Inputs may be read-only. Buffers are never copied or converted; a wrong dtype or layout raises `TypeError`.
 
@@ -75,6 +99,10 @@ with AudioDevice(dsp), MidiInput(dsp):
 
   - With voices, the bargraphs of the first voice are sent. Put bargraphs in `effect` to follow the mix.
 
+  - A value that rounds to the last one sent is not sent again.
+
+  - Closing sends a note-off for each note still on, so the receiving instrument does not hold it.
+
 - On macOS, opening MIDI occasionally fails if the last program using MIDI quit within the past few seconds. This is a fault in the system service, and only restarting your program clears it. The error says so.
 
 - Effects: `effect` runs once, after the voices are mixed. nanofaust does not look for an `effect` definition in the program; compile it with `-pn` and pass it. Its inputs must match the voice's outputs.
@@ -91,7 +119,7 @@ dsp.midi([0x90, 60, 100])       # note on; also accepts bytes
 
 - Compile flags that are unknown or lack a value raise `ValueError`.
 
-- `AudioDevice(dsp)`: runs a `Dsp` on an audio device, on a native thread that never takes the GIL.
+- `AudioDevice(dsp)` plays a `Dsp` through a sound card. The device's audio thread renders each buffer in C++, without taking the GIL.
 
 ```python
 import time
@@ -136,7 +164,7 @@ AudioDevice(dsp, output="USB Audio", input="USB Audio")
 
 - Single precision only. `-double`, `-quad`, and `-fx` raise `ValueError`.
 
-See [`examples/`](examples/README.md) for a script per feature, including linking the machine code into a C program.
+See [`examples/`](examples/README.md) for a script per feature. They include linking the machine code into a C program, processing a WAV file offline, running live input through an effect, and compiling a `.dsp` file with a local library.
 
 ## Build
 
