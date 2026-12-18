@@ -1,0 +1,5 @@
+// A local library, found next to tremolo.dsp.
+import("stdfaust.lib");
+
+// Amplitude modulation: depth 0 is no change, 1 is full silence at the LFO's trough.
+tremolo(rate, depth) = *(1 - depth * (0.5 + 0.5 * os.osc(rate)));

@@ -19,6 +19,8 @@
 | `13_effect.py` | Play a WAV file dry, then through an echo, a reverb, a flanger, and a pitch shift. `--file PATH` picks the file, and `--null` needs no audio hardware. |
 | `14_process_file.py` | Run a WAV file through a Faust filter and echo offline, sweeping the cutoff between blocks, into a new WAV. Stdlib only. |
 | `15_live_input.py` | Run live input through a Faust echo and print its level from a bargraph. Use headphones. `--null` needs no audio hardware. |
+| `16_errors.py` | What compile errors and unknown flags raise, and how `-wall` fills `Factory.warnings`. |
+| `17_from_file.py` | Compile `dsp/tremolo.dsp`, which imports `dsp/tremolo.lib` from its own directory. Works from any working directory. |
 
 ```bash
 uv run python examples/01_render_wav.py

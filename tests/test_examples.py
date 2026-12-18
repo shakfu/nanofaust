@@ -76,6 +76,31 @@ def test_live_input_example() -> None:
     assert "skipped periods: 0" in out
 
 
+def test_errors_example() -> None:
+    out = run(EXAMPLES / "16_errors.py")
+    assert (
+        "undefined: RuntimeError: undefined:1 : ERROR : undefined symbol : foo" in out
+    )
+    assert "flags: ValueError: unknown compile flags: -bogus" in out
+    assert "args=[]: 0 warning(s)" in out
+    assert "args=['-wall']: 1 warning(s)" in out
+
+
+def test_from_file_example(tmp_path: Path) -> None:
+    # Run from elsewhere: the local library must resolve next to the .dsp file.
+    proc = subprocess.run(
+        [sys.executable, str(EXAMPLES / "17_from_file.py")],
+        cwd=tmp_path,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "local library:" in proc.stdout
+    assert str(EXAMPLES / "dsp" / "tremolo.lib") in proc.stdout
+
+
 def test_soundfile_example(tmp_path: Path) -> None:
     assert "speed 1.0: about 440 Hz" in run(EXAMPLES / "09_soundfile.py", str(tmp_path))
 

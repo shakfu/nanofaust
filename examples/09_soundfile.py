@@ -20,7 +20,7 @@ speed = hslider("speed", 1, 0, 4, 0.01);
 file = soundfile("sound[url:{'tone.wav'}]", 1);
 length = 0, 0 : file : _, !, !;
 rate = 0, 0 : file : !, _, !;
-index = (+(speed * rate / ma.SR) ~ _) : min(length - 1) : int;
+index = (+(speed * rate / ma.SR) ~ _) : mem : min(length - 1) : int;  // mem: start at 0
 process = 0, index : file : !, !, _;
 """
 

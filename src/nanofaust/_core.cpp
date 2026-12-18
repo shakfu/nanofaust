@@ -97,17 +97,21 @@ struct Channels {
 static std::string g_library_dir;
 
 // Compile arguments for libfaust. libfaust gives later -I paths precedence, so the library
-// dir goes first and user paths (e.g. EMBEDDED_DIR) override it.
+// dir goes first, then source_dir, then user paths (e.g. EMBEDDED_DIR), which override both.
+// source_dir is the directory of a compiled file, which the faust CLI also searches.
 // An unknown flag is added last. libfaust reports it as unrecognized, unless the flag before
 // it lacked a value and took it; without it libfaust would read past the end and crash.
 static const char* const kEndOfArgs = "-nanofaust-end-of-args";
 
 struct Argv {
+    std::string source_dir;  // data points into it
     std::vector<const char*> data;
     int size;
 
-    explicit Argv(const std::vector<std::string>& args) {
+    explicit Argv(const std::vector<std::string>& args, std::string dir = {})
+        : source_dir(std::move(dir)) {
         if (!g_library_dir.empty()) data = {"-I", g_library_dir.c_str()};
+        if (!source_dir.empty()) data.insert(data.end(), {"-I", source_dir.c_str()});
         for (const auto& a : args) data.push_back(a.c_str());
         if (!args.empty()) data.push_back(kEndOfArgs);
         size = int(data.size());
@@ -1053,14 +1057,16 @@ NB_MODULE(_core, m) {
                 check_args(args);
                 return make_factory(
                     [&](std::string& error) {
-                        Argv argv(args);
+                        // Imports resolve next to the file, as with the faust CLI.
+                        Argv argv(args, std::filesystem::path(path).parent_path().string());
                         return createDSPFactoryFromFile(path, argv.size, argv.data.data(),
                                                         kHostTarget, error, opt_level);
                     },
                     "file '" + path + "'", args);
             },
             "path"_a, "args"_a = std::vector<std::string>{}, "opt_level"_a = -1,
-            "Compile a Faust source file.")
+            "Compile a Faust source file. Its imports are also searched for in the file's\n"
+            "directory, after any -I paths in args and before the Faust libraries.")
         .def_static(
             "from_bitcode",
             [](nb::handle data, int opt_level) {

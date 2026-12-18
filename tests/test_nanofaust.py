@@ -29,6 +29,15 @@ def zeros(rows: int, frames: int) -> np.ndarray:
     return np.zeros((rows, frames), dtype=np.float32)
 
 
+def process_one(factory: Factory) -> float:
+    """Output for an input of 1.0, one sample, from a 1-in 1-out factory."""
+    dsp = factory.create_dsp()
+    dsp.init(48000)
+    out = zeros(1, 1)
+    dsp.compute(np.ones((1, 1), dtype=np.float32), out)
+    return float(out[0, 0])
+
+
 @pytest.fixture
 def gain() -> Factory:
     return Factory.from_string(GAIN, "gain")
@@ -236,6 +245,31 @@ def test_from_file(tmp_path: Path) -> None:
     src = tmp_path / "gain.dsp"
     src.write_text(GAIN)
     assert Factory.from_file(str(src)).create_dsp().num_inputs == 1
+
+
+def test_from_file_imports_from_its_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "local.lib").write_text("gain = *(0.25);")
+    src = tmp_path / "main.dsp"
+    src.write_text('import("local.lib"); process = gain;')
+    monkeypatch.chdir(tmp_path.parent)  # imports resolve next to the file, not the cwd
+    assert process_one(Factory.from_file(str(src))) == pytest.approx(0.25)
+
+
+def test_from_file_import_precedence(tmp_path: Path) -> None:
+    # tubes.lib is also a Faust library: the file's directory wins over it, args -I over both.
+    src_dir, user_dir = tmp_path / "src", tmp_path / "user"
+    src_dir.mkdir()
+    user_dir.mkdir()
+    (src_dir / "tubes.lib").write_text("gain = *(0.25);")
+    (user_dir / "tubes.lib").write_text("gain = *(0.5);")
+    src = src_dir / "main.dsp"
+    src.write_text('import("tubes.lib"); process = gain;')
+    assert process_one(Factory.from_file(str(src))) == pytest.approx(0.25)
+    assert process_one(
+        Factory.from_file(str(src), ["-I", str(user_dir)])
+    ) == pytest.approx(0.5)
 
 
 @pytest.mark.parametrize("fmt", ["bitcode", "ir", "machine"])

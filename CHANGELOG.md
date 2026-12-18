@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 
 - `AudioDevice`: runs a `Dsp` on an audio device, on a native thread that never takes the GIL. A Python callback would drop out whenever the GIL or the garbage collector delayed it. When another thread holds the `Dsp`, the audio thread plays silence and counts it in `skipped`, because waiting could last a whole offline `compute`. A machine without audio raises `RuntimeError`; miniaudio's default is to fall back to silent output.
@@ -37,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - miniaudio 0.11.26 is vendored in `thirdparty/miniaudio`. The Faust headers include 0.11.21, which lacks fixes for a ring-buffer overflow in resampled duplex audio and for ALSA playback that fails to start.
 
+- Examples `13_effect.py` (a WAV through four effects), `14_process_file.py` (a WAV processed offline), `15_live_input.py` (live input through an echo, with a level meter), `16_errors.py` (compile errors and warnings), and `17_from_file.py` (a `.dsp` file with a local library).
+
 ### Changed
 
 - A program that declares `[nvoices:N]` now gets N voices from `create_dsp`, so it is silent until it receives notes and its control paths start with `/Polyphonic/Voices`. Pass `nvoices=0` for the previous behavior.
@@ -47,11 +51,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `.gitignore` and `make distclean` now cover `thirdparty/faust` only, because `thirdparty/miniaudio` and `thirdparty/libremidi` are committed.
 
+- `Factory.from_file` also searches the file's directory for imports, as the faust CLI does. Previously they resolved only against the working directory and `-I` paths. The file's directory takes precedence over the Faust libraries, and `-I` paths in `args` over both.
+
 ### Fixed
 
 - The process aborted at exit if a `Factory` or `Dsp` was still referenced, for example by a daemon thread. libfaust's static factory table was destroyed after an LLVM mutex that it uses. An exit handler now closes audio devices and deletes the factories first.
 
 - `-sch`, `-fm`, and `-lang` with any backend but `llvm` crashed the process, as did a flag whose value was missing at the end of `args`. All raise `ValueError`.
+
+- `examples/09_soundfile.py` skipped the file's first frame: its read index started at one step, not 0.
 
 ## [0.1.0] - 2026-12-16
 

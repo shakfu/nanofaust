@@ -30,7 +30,10 @@ class Factory:
 
     @staticmethod
     def from_file(path: str, args: Sequence[str] = [], opt_level: int = -1) -> Factory:
-        """Compile a Faust source file."""
+        """
+        Compile a Faust source file. Its imports are also searched for in the file's
+        directory, after any -I paths in args and before the Faust libraries.
+        """
 
     @staticmethod
     def from_bitcode(bitcode: Buffer, opt_level: int = -1) -> Factory:
