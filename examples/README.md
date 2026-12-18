@@ -16,6 +16,9 @@
 | `10_synth.py` | An 8-voice synth with a shared reverb, played by MIDI messages and recorded to a WAV. `--live` plays it aloud, and `--keyboard` plays it from your MIDI inputs. |
 | `11_export.py` | Translate Faust to C++, draw its block diagram, and inline its imports. |
 | `12_midi_output.py` | Play another instrument from a Faust sequencer over MIDI. Lists the ports unless given one. |
+| `13_effect.py` | Play a WAV file dry, then through an echo, a reverb, a flanger, and a pitch shift. `--file PATH` picks the file, and `--null` needs no audio hardware. |
+| `14_process_file.py` | Run a WAV file through a Faust filter and echo offline, sweeping the cutoff between blocks, into a new WAV. Stdlib only. |
+| `15_live_input.py` | Run live input through a Faust echo and print its level from a bargraph. Use headphones. `--null` needs no audio hardware. |
 
 ```bash
 uv run python examples/01_render_wav.py

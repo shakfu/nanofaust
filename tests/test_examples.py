@@ -55,6 +55,27 @@ def test_play_example() -> None:
     assert "skipped periods: 0" in run(EXAMPLES / "08_play.py", "--null")
 
 
+def test_effect_example() -> None:
+    out = run(EXAMPLES / "13_effect.py", "--null")
+    assert out.count("skipped periods: 0") == 5
+
+
+def test_process_file_example(tmp_path: Path) -> None:
+    out = run(EXAMPLES / "14_process_file.py", str(tmp_path))
+    assert "2 ch, 44100 Hz" in out
+    # 2.3 s of input plus a 1.5 s tail, 16-bit stereo.
+    assert (
+        tmp_path / "tr-amazing-short-processed.wav"
+    ).stat().st_size > 3.7 * 44100 * 4
+
+
+def test_live_input_example() -> None:
+    out = run(EXAMPLES / "15_live_input.py", "--null", "--seconds", "1")
+    assert "NULL Capture Device -> NULL Playback Device" in out
+    assert "input  -60.0 dB" in out  # the Null input is silence
+    assert "skipped periods: 0" in out
+
+
 def test_soundfile_example(tmp_path: Path) -> None:
     assert "speed 1.0: about 440 Hz" in run(EXAMPLES / "09_soundfile.py", str(tmp_path))
 
