@@ -10,56 +10,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `AudioDevice`: runs a `Dsp` on an audio device, on a native thread that never takes the GIL. A Python callback would drop out whenever the GIL or the garbage collector delayed it. When another thread holds the `Dsp`, the audio thread plays silence and counts it in `skipped`, because waiting could last a whole offline `compute`. A machine without audio raises `RuntimeError`; miniaudio's default is to fall back to silent output.
+- `AudioDevice` which plays a `Dsp` instance, returned by `Factory.create_dsp`, through a sound card. The device's audio thread renders each buffer from it in C++, without taking the GIL. A Python callback would drop out whenever the GIL or the garbage collector delayed it. If another thread holds the `Dsp`, the audio thread plays silence and counts the period in `skipped`. Waiting could last a whole offline `compute`. A machine without audio raises `RuntimeError`, where miniaudio would fall back to silent output.
 
-- `audio_devices` lists device names, and `AudioDevice(dsp, output=..., input=...)` opens one by name. An unknown name raises `ValueError` listing the available ones. Names are matched exactly, because a partial match could open the wrong device.
+- `audio_devices` lists device names, and `AudioDevice(dsp, output=..., input=...)` opens one by name. An unknown name raises `ValueError` with the available names. Names must match exactly, since a partial match could open the wrong device.
 
-- `soundfile` primitives load WAV, FLAC, and MP3 files in `create_dsp`, with a `soundfile_dirs` search path. Previously they played silence with no error, because `MapUI` ignores them. A missing or unreadable file raises `RuntimeError`; Faust's own `SoundUI` loader substitutes silence, so it is not used.
+- `soundfile` primitives load WAV, FLAC, and MP3 files in `create_dsp`, searching `soundfile_dirs`. They used to play silence without an error, because `MapUI` ignores them. A missing or unreadable file raises `RuntimeError`. Faust's own `SoundUI` loader is not used, because it substitutes silence.
 
-- Polyphony: `create_dsp(nvoices=N)` allocates voices with Faust's `mydsp_poly`, and `effect=` runs one factory after the mix. `effect` is explicit, because compiling a program's `effect` definition needs the source and flags, which reloaded factories lack.
+- `create_dsp(nvoices=N)` allocates voices with Faust's `mydsp_poly`, and `effect=` runs one factory after the mix. `effect` must be passed explicitly. Compiling a program's `effect` definition needs the source and flags, and reloaded factories lack them.
 
-- `Dsp.midi` plays notes and drives `[midi:...]` controls. Messages are queued and applied at the start of a block, because taking the `Dsp` lock would make the audio thread skip a period.
+- `Dsp.midi` plays notes and drives `[midi:...]` controls. It queues messages and applies them at the start of a block. Taking the `Dsp` lock instead would make the audio thread skip a period.
 
-- `MidiInput` and `midi_inputs`: play a `Dsp` from MIDI ports. The default opens every port, as Faust's own applications do, because systems have no default MIDI input.
+- `MidiInput` and `midi_inputs` play a `Dsp` from MIDI ports. By default every port is opened, as in Faust's own applications, because systems have no default MIDI input.
 
-- `MidiOutput` and `midi_outputs`: send `[midi:...]` bargraphs to a MIDI port, from a separate thread because sending can block.
-  - Values that round to the last one sent are skipped. Faust sends on every change of the float, so a meter would repeat itself in every block.
-
+- `MidiOutput` and `midi_outputs` send `[midi:...]` bargraphs to a MIDI port. Sending can block, so it runs on a separate thread.
+  - A value that rounds to the last one sent is skipped. Faust sends on every change of the float, so a meter would repeat itself in every block.
   - Only bargraphs are sent. Faust also sends sliders and buttons, which can feed input back through a loopback port.
-
   - Closing sends a note-off for each note still on, so the receiving instrument does not hold it.
 
-- libremidi is vendored in `thirdparty/libremidi` for the ports. It loads ALSA at run time, so Linux wheels need no ALSA library; Faust's RtMidi links it. It is pinned to upstream commit `01d8ad5`: the newest release, 5.4.3, crashes when the ALSA sequencer exists but cannot be opened. It requires C++20, and building on Linux now needs the ALSA headers.
+- libremidi is vendored in `thirdparty/libremidi` for the MIDI ports. It loads ALSA at run time, so Linux wheels need no ALSA library; Faust's RtMidi links ALSA instead. It is pinned to upstream commit `01d8ad5`, because the newest release, 5.4.3, crashes when the ALSA sequencer exists but cannot be opened. libremidi requires C++20, and building on Linux now needs the ALSA headers.
 
-- `Dsp.controls`: range, step, kind, and metadata of each control.
+- `Dsp.controls` gives the range, step, kind, and metadata of each control.
 
-- `AudioDevice.record` and `stop_recording` write the output to a WAV file. A separate thread writes the file, because file writes can block the audio thread.
+- `AudioDevice.record` and `stop_recording` write the device output to a WAV file. A separate thread writes the file, because file writes can block the audio thread.
 
-- `generate`, `write_svg`, and `expand` wrap libfaust's other backends, block diagrams, and import inlining. `wasm` and `wast` are rejected because libfaust returns before writing all of their output.
+- `generate`, `write_svg`, and `expand` wrap libfaust's other backends, block diagrams, and import inlining. `wasm` and `wast` are rejected, because libfaust returns before writing all of their output.
 
-- miniaudio 0.11.26 is vendored in `thirdparty/miniaudio`. The Faust headers include 0.11.21, which lacks fixes for a ring-buffer overflow in resampled duplex audio and for ALSA playback that fails to start.
+- miniaudio 0.11.26 is vendored in `thirdparty/miniaudio`. The Faust headers include 0.11.21, which lacks two fixes: a ring-buffer overflow in resampled duplex audio, and ALSA playback that fails to start.
 
-- Examples `13_effect.py` (a WAV through four effects), `14_process_file.py` (a WAV processed offline), `15_live_input.py` (live input through an echo, with a level meter), `16_errors.py` (compile errors and warnings), and `17_from_file.py` (a `.dsp` file with a local library).
+- Examples:
+  - `13_effect.py` plays a WAV dry, then through four effects.
+  - `14_process_file.py` processes a WAV offline.
+  - `15_live_input.py` runs live input through an echo and meters its level.
+  - `16_errors.py` shows compile errors and warnings.
+  - `17_from_file.py` compiles a `.dsp` file that imports a local library.
 
 ### Changed
 
-- A program that declares `[nvoices:N]` now gets N voices from `create_dsp`, so it is silent until it receives notes and its control paths start with `/Polyphonic/Voices`. Pass `nvoices=0` for the previous behavior.
+- A program that declares `[nvoices:N]` now gets N voices from `create_dsp`. It is silent until it receives notes, and its control paths start with `/Polyphonic/Voices`. Pass `nvoices=0` for the old behavior.
 
-- Unknown compile flags raise `ValueError`. libfaust ignored them and left only a warning, which was dropped.
+- Unknown compile flags raise `ValueError`. libfaust ignored them and left a warning, which was then dropped.
 
-- `create_dsp` raises `RuntimeError` for a program whose soundfiles cannot be loaded. It used to succeed.
+- `create_dsp` raises `RuntimeError` when a program's soundfiles cannot be loaded. It used to succeed.
 
-- `.gitignore` and `make distclean` now cover `thirdparty/faust` only, because `thirdparty/miniaudio` and `thirdparty/libremidi` are committed.
+- `.gitignore` and `make distclean` now cover only `thirdparty/faust`, because `thirdparty/miniaudio` and `thirdparty/libremidi` are committed.
 
-- `Factory.from_file` also searches the file's directory for imports, as the faust CLI does. Previously they resolved only against the working directory and `-I` paths. The file's directory takes precedence over the Faust libraries, and `-I` paths in `args` over both.
+- `Factory.from_file` also searches the file's own directory for imports, as the faust CLI does. Before, imports resolved only against the working directory and `-I` paths. The file's directory takes precedence over the Faust libraries, and `-I` paths in `args` take precedence over both.
 
 ### Fixed
 
-- The process aborted at exit if a `Factory` or `Dsp` was still referenced, for example by a daemon thread. libfaust's static factory table was destroyed after an LLVM mutex that it uses. An exit handler now closes audio devices and deletes the factories first.
+- The process aborted at exit if a `Factory` or `Dsp` was still referenced, for example by a daemon thread. libfaust's static factory table was destroyed after an LLVM mutex that the table uses. An exit handler now closes audio devices and deletes the factories first.
 
-- `-sch`, `-fm`, and `-lang` with any backend but `llvm` crashed the process, as did a flag whose value was missing at the end of `args`. All raise `ValueError`.
+- `-sch`, `-fm`, and `-lang` with any backend but `llvm` crashed the process. So did a flag missing its value at the end of `args`. All of these now raise `ValueError`.
 
-- `examples/09_soundfile.py` skipped the file's first frame: its read index started at one step, not 0.
+- `examples/09_soundfile.py` skipped the file's first frame, because its read index started at one step instead of 0.
 
 ## [0.1.0] - 2026-12-16
 
