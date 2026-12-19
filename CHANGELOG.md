@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- A `nanofaust` command, also run as `python3 -m nanofaust`, with the commands `version`, `devices`, `info`, `compile`, `generate`, `expand`, `svg`, `render`, and `play`. It reads WAV, FLAC, and MP3, and writes 16-bit, 24-bit, or float WAV, through miniaudio, so it needs no numpy. `compile -o x.mc` writes `to_machine` output for reload, and `-o x.o` writes `write_object_file` output for linking into C. The CLI refuses to load `.o`, because `from_machine` accepts a linkable object's header and then crashes running it.
+
+- `resample` converts audio between sample rates. `render -i` uses it when `--rate` differs from the input's rate. The output has exactly `round(frames * ratio)` frames, because `src_simple` alone stops up to 2 frames short.
+
+- Documentation site with MkDocs: `make docs` builds it into `site/`, and `make docs-serve` serves it with live reload. mkdocstrings documents the API from `_core.pyi`, which also covers the nanobind functions that runtime inspection misses. A hook writes the CLI page from each command's `--help`.
+
+- libsamplerate 0.2.2 (BSD-2) is vendored in `thirdparty/libsamplerate`, and adds about 1.5 MB to the extension, mostly sinc coefficient tables.
+
+### Changed
+
+- `init` resamples soundfiles to its rate, as Faust's own loader does, and the `soundfile` rate output reports that rate. Before, files played at their own rate unless the program corrected the speed, and a 44.1 kHz file at 48 kHz played 9% fast. Programs that already corrected the speed are unaffected. Programs that count samples see new lengths: pass `create_dsp(resample=False)` for the old behaviour. The decoded files are kept, so each `init` converts from the original, and a failed conversion leaves the previous files in place. `resample_quality` defaults to medium, which is 3.4x faster than best with a 90% passband. Faust's loader uses fastest.
+
+- `AudioDevice` initializes an uninitialized `Dsp` at the output's native rate, where it used to raise `ValueError`. Faust programs run at any rate, so computing at the hardware rate beats miniaudio's linear resampler, its lowest quality. An initialized `Dsp` keeps its rate, as before. `nanofaust play` uses the native rate unless `-r` is given.
+
+### Fixed
+
+- `from_machine` raises `ValueError` for an object from `write_object_file`, on arm64 macOS and x86_64 Linux. It used to load it, and running the DSP crashed the process. The linkable object addresses its data in ways the JIT cannot satisfy: on arm64 Mach-O with direct ADRP relocations (`ARM64_RELOC_PAGE21`), which miss when sections are placed apart, and on x86_64 ELF with 32-bit absolute relocations (`R_X86_64_32`, `R_X86_64_32S`), which cannot reach memory above 4 GB. `to_machine` output uses the GOT and 64-bit addresses instead. Every linkable object tested had such a relocation, and no `to_machine` object did. aarch64 Linux objects of both kinds run, so they are not checked. macOS x86_64 is untested.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

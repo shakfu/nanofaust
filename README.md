@@ -20,7 +20,9 @@ Key features:
 
 - Polyphony: voice allocation, with an effect run once after the mix.
 
-- Load WAV, FLAC, and MP3 files for `soundfile` primitives.
+- Load WAV, FLAC, and MP3 files for `soundfile` primitives, resampled to the DSP rate.
+
+- Resample audio offline with [libsamplerate](https://github.com/libsndfile/libsamplerate).
 
 - Translate Faust to other languages, draw block diagrams, and inline imports.
 
@@ -61,6 +63,8 @@ f.write_object_file("osc.o")   # also: to_ir() -> str
 
 - LLVM aborts the process when it cannot parse machine code. `from_machine` raises `ValueError` for data without an object-file header. Truncated or corrupt objects still abort, so do not load untrusted machine code.
 
+- `from_machine` loads only `to_machine` output. Objects from `write_object_file` use addresses that are wrong under the JIT, and running them crashes on arm64 macOS and x86_64 Linux. There `from_machine` detects them and raises `ValueError`. On aarch64 Linux they run. macOS x86_64 is untested.
+
 - `Dsp` is one instance of a program, from `Factory.create_dsp()`, with its own state and control values. `params`, `get_param`, and `set_param` access controls by path, short name, or label.
 
 - `Dsp.compute(inputs, outputs)`: each argument is a C-contiguous float32 buffer shaped `(channels, frames)`, or a sequence of 1-D float32 buffers, one per channel. Any buffer-protocol or DLPack object works, so numpy is optional. Inputs may be read-only. Buffers are never copied or converted; a wrong dtype or layout raises `TypeError`.
@@ -71,10 +75,19 @@ out = array("f", bytes(4 * 256))
 dsp.compute([], [out])          # planar, stdlib only
 ```
 
-- Soundfiles: `create_dsp` loads the WAV, FLAC, or MP3 files that a program's `soundfile` primitives name. Relative names are tried from the working directory, then from each of `soundfile_dirs`. A missing or unreadable file raises `RuntimeError`. Files are not resampled: use the rate output of `soundfile` to correct the speed.
+- Soundfiles: `create_dsp` loads the WAV, FLAC, or MP3 files that a program's `soundfile` primitives name. Relative names are tried from the working directory, then from each of `soundfile_dirs`. A missing or unreadable file raises `RuntimeError`.
+
+- `init` resamples soundfiles to its rate, and the rate output of `soundfile` reports that rate. Each later `init` converts again from the decoded file. `create_dsp(resample=False)` keeps each file at its own rate; the program then corrects the speed with the rate output. `resample_quality` picks the converter: `best`, `medium` (default, about 200x real time per channel on an M1), or `fastest`.
 
 ```python
 dsp = f.create_dsp(soundfile_dirs=["samples"])
+```
+
+- `resample(data, from_rate, to_rate, quality="best")` converts audio shaped like `compute`'s arguments, and returns one `array("f")` per channel. `quality` is `best`, `medium`, or `fastest`. The output has `round(frames * to_rate / from_rate)` frames.
+
+```python
+from nanofaust import resample
+left, right = resample(stereo, 44100, 48000)   # stereo: float32, shape (2, frames)
 ```
 
 - `Dsp.controls`: each control's path, label, kind, range, step, and metadata such as `{"unit": "Hz"}`.
@@ -125,14 +138,15 @@ dsp.midi([0x90, 60, 100])       # note on; also accepts bytes
 import time
 from nanofaust import AudioDevice
 
-dsp.init(48000)                 # required first; sets the device rate
 with AudioDevice(dsp) as audio: # or audio.start() / audio.stop()
     time.sleep(2)               # dsp.set_param() works while it plays
 ```
 
 - `AudioDevice` opens the OS default output, and the default input if the DSP has inputs. An input and output on the same machine can feed back, so use headphones. macOS asks for microphone permission.
 
-- Audio is resampled if `dsp.sample_rate` differs from `audio.native_sample_rate`.
+- An uninitialized `Dsp` is initialized at the output's native rate, so its output is not resampled. Controls set before that are reset by `init`, so set them after opening.
+
+- A `Dsp` already initialized keeps its rate, and miniaudio resamples to the hardware with its linear resampler when `dsp.sample_rate` differs from `audio.native_sample_rate`.
 
 - If another thread holds the `Dsp` (for example in `compute`), the device plays silence for that period and increments `audio.skipped`.
 
@@ -163,6 +177,52 @@ AudioDevice(dsp, output="USB Audio", input="USB Audio")
 - Code is generated for this machine only. There is no `target` parameter: the prebuilt libfaust aborts the process when asked for another CPU architecture.
 
 - Single precision only. `-double`, `-quad`, and `-fx` raise `ValueError`.
+
+## Command line
+
+Installing nanofaust adds a `nanofaust` command. `python3 -m nanofaust` runs the same CLI. Use it when the scripts directory is not on `PATH`, or to pick an interpreter, such as a virtual environment's `python3`. Both go through `nanofaust/__main__.py`.
+
+```sh
+nanofaust -h                 # the commands
+nanofaust render -h          # one command's options
+python3 -m nanofaust -h      # the same, without the script
+```
+
+| Command | Does |
+|-|-|
+| `version` | nanofaust and libfaust versions, and the LLVM target |
+| `devices` | audio devices and MIDI ports |
+| `info` | inputs, outputs, and controls; `--json` for the Faust JSON |
+| `compile` | write `.bc` (bitcode), `.ll` (IR), `.mc` (machine code to reload), or `.o` (to link into C) |
+| `generate` | translate to another language, such as `-l c` or `-l rust` |
+| `expand` | the source with every import inlined |
+| `svg` | the block diagram |
+| `render` | run offline into a WAV file |
+| `play` | run on an audio device, optionally from MIDI input |
+
+Each command that takes a program accepts a `.dsp` file, `-` for stdin, or `-c CODE`. `info`, `render`, and `play` also load `.bc`, `.ll`, and `.mc` files. Other shared options:
+
+- `-I DIR` adds an import path. The file's own directory is searched too.
+
+- `--faust-args '-vec -vs 32'` passes other compiler flags as one quoted string.
+
+- `-s NAME=VALUE` sets a control (`render`, `play`).
+
+Errors print one line, `nanofaust: error: ...`, and exit with status 1.
+
+```sh
+nanofaust info synth.dsp
+nanofaust render synth.dsp -s freq=220 -d 2 -o out.wav
+nanofaust render fx.dsp -i in.flac -f f32 -o out.wav        # WAV, FLAC, or MP3 in
+nanofaust render fx.dsp -i in44k.wav -r 48000 -o out.wav     # resamples the input
+nanofaust render -c 'process = _;' -i in.wav -r 48000 -o out.wav  # plain conversion
+nanofaust play synth.dsp --midi --nvoices 8                  # until Enter
+nanofaust play synth.dsp -d 5 --record take.wav
+nanofaust compile synth.dsp -o synth.mc && nanofaust render synth.mc -o out.wav
+nanofaust generate synth.dsp -l rust -o synth.rs
+```
+
+`render` writes 16-bit WAV unless `-f s24` or `-f f32` is given; integer formats clip to [-1, 1]. Its length defaults to the input's, or 1 second, and its rate to the input's, or 48000 Hz.
 
 See [`examples/`](examples/README.md) for a script per feature. They include linking the machine code into a C program, processing a WAV file offline, running live input through an effect, and compiling a `.dsp` file with a local library.
 

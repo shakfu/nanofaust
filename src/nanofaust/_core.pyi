@@ -1,5 +1,6 @@
 """Minimal wrapper of the libfaust LLVM backend"""
 
+import array
 from collections.abc import Iterable, Sequence
 import os
 
@@ -20,6 +21,20 @@ def version() -> str:
 
 def machine_target() -> str:
     """LLVM target (triple:cpu) of this machine."""
+
+def _read_audio(path: str) -> tuple[list[array.array[float]], int]: ...
+
+def _write_wav(path: str, data: Buffer | Sequence[Buffer], rate: int, format: str = 's16') -> None: ...
+
+def resample(data: Buffer | Sequence[Buffer], from_rate: int, to_rate: int, quality: str = 'best') -> list[array.array[float]]:
+    """
+    Convert audio from from_rate to to_rate with libsamplerate.
+
+    data is shaped like compute's arguments: a C-contiguous float32 buffer shaped
+    (channels, frames), or a sequence of 1-D float32 buffers. Returns one array('f') per
+    channel. quality is best, medium, or fastest. Raises ValueError for an unknown quality,
+    or rates that differ by a factor above 256.
+    """
 
 class Factory:
     """A Faust program compiled to native code by LLVM."""
@@ -45,7 +60,9 @@ class Factory:
 
     @staticmethod
     def from_machine(machine_code: Buffer) -> Factory:
-        """Load a factory from machine code (bytes-like) made on this machine."""
+        """
+        Load a factory from machine code (bytes-like) made by to_machine on this machine.
+        """
 
     @property
     def name(self) -> str: ...
@@ -80,7 +97,7 @@ class Factory:
     def write_object_file(self, path: str) -> None:
         """Write a native object file (.o) for this machine."""
 
-    def create_dsp(self, soundfile_dirs: Sequence[str] = [], nvoices: int | None = None, effect: Factory | None = None) -> Dsp:
+    def create_dsp(self, soundfile_dirs: Sequence[str] = [], nvoices: int | None = None, effect: Factory | None = None, resample: bool = True, resample_quality: str = 'medium') -> Dsp:
         """
         Create a DSP instance.
 
@@ -93,6 +110,12 @@ class Factory:
 
         effect: a factory run once on the output, after the voices are mixed. It must have
         as many inputs as this one has outputs.
+
+        resample: convert soundfiles to the rate passed to init, which the soundfile rate
+        output then reports. False keeps each file at its own rate.
+
+        resample_quality: best, medium, or fastest, as for resample(). medium is 3.4x
+        faster than best, with a 90% passband.
         """
 
 class Control:
@@ -268,11 +291,13 @@ class AudioDevice:
 
     def __init__(self, arg0: Dsp, /, *, output: str = '', input: str = '', block_size: int = 0, backend: str = '') -> None:
         """
-        Open an output, and an input if the DSP has inputs, at the Dsp sample rate. Call
-        Dsp.init first. output and input are exact names from audio_devices(); "" means
-        the OS default, and the first match wins if names repeat. block_size is a hint in
-        frames; 0 means the backend default. backend is a miniaudio name such as "ALSA"; "Null"
-        runs without hardware. Raises RuntimeError if no device opens.
+        Open an output, and an input if the DSP has inputs, at the Dsp sample rate. If
+        Dsp.init has not been called, open at the output's native rate and call it with
+        that rate, so the output is not resampled. output and input are exact names from
+        audio_devices(); "" means the OS default, and the first match wins if names
+        repeat. block_size is a hint in frames; 0 means the backend default. backend is a
+        miniaudio name such as "ALSA"; "Null" runs without hardware. Raises
+        RuntimeError if no device opens.
         """
 
     def start(self) -> None:

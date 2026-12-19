@@ -24,13 +24,15 @@ from nanofaust._core import (
     machine_target,
     midi_inputs,
     midi_outputs,
+    resample,
     version,
 )
 from nanofaust._export import generate, write_svg
 
 LIBRARY_DIR = Path(__file__).parent / "libraries"
-# platform.lib override for embedded targets: pass args=["-I", str(EMBEDDED_DIR)].
+"""The bundled Faust libraries, passed as -I on every compile."""
 EMBEDDED_DIR = LIBRARY_DIR / "embedded"
+"""platform.lib for embedded targets: pass args=["-I", str(EMBEDDED_DIR)]."""
 _set_library_dir(str(LIBRARY_DIR))
 
 __all__ = [
@@ -48,7 +50,8 @@ __all__ = [
     "machine_target",
     "midi_inputs",
     "midi_outputs",
+    "resample",
     "version",
     "write_svg",
 ]
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15...3.31)
-project(${SKBUILD_PROJECT_NAME} VERSION ${SKBUILD_PROJECT_VERSION} LANGUAGES CXX)
+project(${SKBUILD_PROJECT_NAME} VERSION ${SKBUILD_PROJECT_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,6 +15,16 @@ set(LIBFAUST "${FAUST_PREFIX}/lib/libfaustwithllvm.a")
 if(NOT EXISTS "${LIBFAUST}")
     message(FATAL_ERROR "nanofaust: ${LIBFAUST} not found; run: python3 scripts/setup_faust.py")
 endif()
+
+# libsamplerate 0.2.2, for soundfiles at the DSP rate and nanofaust.resample.
+set(LSR "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/libsamplerate")
+add_library(samplerate STATIC "${LSR}/src/samplerate.c" "${LSR}/src/src_sinc.c"
+    "${LSR}/src/src_linear.c" "${LSR}/src/src_zoh.c")
+target_include_directories(samplerate PUBLIC "${LSR}/include")
+target_compile_definitions(samplerate PRIVATE PACKAGE="libsamplerate" VERSION="0.2.2"
+    HAVE_STDBOOL_H=1 HAVE_VISIBILITY=1
+    ENABLE_SINC_FAST_CONVERTER ENABLE_SINC_MEDIUM_CONVERTER ENABLE_SINC_BEST_CONVERTER)
+set_target_properties(samplerate PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
 # SKBUILD_SABI_COMPONENT is Development.SABIModule when wheel.py-api requests abi3.
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT})
@@ -50,6 +60,7 @@ else()
     target_include_directories(_core SYSTEM PRIVATE "${ALSA_INCLUDE_DIRS}")
 endif()
 
+target_link_libraries(_core PRIVATE samplerate)
 target_compile_options(_core PRIVATE -Wall -Wextra)
 
 install(TARGETS _core DESTINATION nanofaust)

@@ -3,6 +3,7 @@
 import array
 import json
 import os
+import platform
 import subprocess
 import sys
 import sysconfig
@@ -317,6 +318,20 @@ def test_machine_code_header_check(gain: Factory) -> None:
     for data in (b"", b"garbage", gain.to_bitcode()):
         with pytest.raises(ValueError, match="not an object file"):
             Factory.from_machine(data)
+
+
+@pytest.mark.skipif(
+    (sys.platform, platform.machine())
+    not in {("darwin", "arm64"), ("linux", "x86_64")},
+    reason="linkable objects run on Linux aarch64; macOS x86_64 is untested",
+)
+def test_from_machine_rejects_linkable_object(gain: Factory, tmp_path: Path) -> None:
+    # Loading it would crash the process: its direct ADRP references miss under the JIT.
+    obj = tmp_path / "gain.o"
+    gain.write_object_file(str(obj))
+    with pytest.raises(ValueError, match="linkable object"):
+        Factory.from_machine(obj.read_bytes())
+    assert Factory.from_machine(gain.to_machine()).name == "gain"
 
 
 def test_write_object_file(gain: Factory, tmp_path: Path) -> None:

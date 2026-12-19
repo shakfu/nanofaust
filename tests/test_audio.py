@@ -134,9 +134,15 @@ def test_uses_dsp_sample_rate() -> None:
         audio.start()
 
 
-def test_requires_init() -> None:
-    with pytest.raises(ValueError, match="init"):
-        AudioDevice(Factory.from_string(COUNTER).create_dsp(), backend="Null")
+def test_uninitialized_dsp_opens_at_native_rate() -> None:
+    dsp = Factory.from_string(COUNTER).create_dsp()
+    assert dsp.sample_rate == 0
+    with AudioDevice(dsp, backend="Null") as audio:
+        assert dsp.sample_rate == audio.native_sample_rate > 0
+        assert wait_for(lambda: dsp.get_param("n") > 0)
+    dsp.init(22050)  # an initialized Dsp keeps its rate
+    with AudioDevice(dsp, backend="Null"):
+        assert dsp.sample_rate == 22050
 
 
 def test_signature_leaves_room_to_grow() -> None:

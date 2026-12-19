@@ -1,6 +1,6 @@
 [project]
 name = "nanofaust"
-version = "0.2.0"
+version = "0.3.0"
 description = "Minimal nanobind wrapper of the Faust LLVM backend (statically linked)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,6 +21,9 @@ classifiers = [
     "Programming Language :: C++",
     "Typing :: Typed",
 ]
+
+[project.scripts]
+nanofaust = "nanofaust.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -48,8 +51,8 @@ cmake.source-dir = "."
 sdist.include = []
 sdist.exclude = []
 wheel.exclude = ["*.cpp", "*.hpp"]
-# libremidi is compiled in, and its license requires the notice in binaries.
-wheel.license-files = ["LICENSE", "thirdparty/libremidi/LICENSE.md"]
+# libremidi and libsamplerate are compiled in, and their licenses require the notice in binaries.
+wheel.license-files = ["LICENSE", "thirdparty/libremidi/LICENSE.md", "thirdparty/libsamplerate/COPYING"]
 
 [tool.mypy]
 strict = true

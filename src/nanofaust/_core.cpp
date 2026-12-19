@@ -13,7 +13,10 @@
 #include <atomic>
 #include <bitset>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -36,6 +39,7 @@
 #include "faust/gui/Soundfile.h"
 #include "_midi.hpp"
 #include "miniaudio.h"
+#include "samplerate.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
@@ -49,6 +53,9 @@ ztimedmap GUI::gTimedZoneMap;
 
 // Audio channels from any buffer-protocol or DLPack object, without conversion: a
 // converted copy of outputs would be written and discarded. T is const for inputs.
+// n is the required channel count, or kAnyChannels.
+static constexpr size_t kAnyChannels = SIZE_MAX;
+
 template <typename T>
 struct Channels {
     template <size_t N>
@@ -65,6 +72,7 @@ struct Channels {
                            "or a sequence of 1-D ones, one per channel" +
                            (std::is_const_v<T> ? "" : ", and writable");
         if (nb::try_cast(obj, block, false)) {
+            if (n == kAnyChannels) n = block.shape(0);
             check(block.shape(0), n, name);
             frames = block.shape(1);
             for (size_t i = 0; i < n; i++) ptrs.push_back(block.data() + i * frames);
@@ -73,6 +81,7 @@ struct Channels {
         // A buffer that failed the 2-D cast has the wrong dtype, layout, or mutability.
         if (PyObject_CheckBuffer(obj.ptr()) || !nb::isinstance<nb::sequence>(obj))
             throw nb::type_error(rule.c_str());
+        if (n == kAnyChannels) n = nb::len(obj);
         check(nb::len(obj), n, name);
         planes.resize(n);
         for (size_t i = 0; i < n; i++) {
@@ -229,13 +238,77 @@ static std::string encode64(nb::handle data) {
     return std::string(b.c_str(), b.size());
 }
 
+// True for an object from write_object_file, which the JIT loads but which crashes when run:
+// - arm64 Mach-O: ARM64_RELOC_PAGE21, a direct ADRP reference that misses when the JIT
+//   places sections apart. to_machine goes through the GOT.
+// - x86_64 ELF: R_X86_64_32 or R_X86_64_32S, a 32-bit absolute address that cannot reach JIT
+//   memory above 4 GB. to_machine uses R_X86_64_64.
+// aarch64 ELF objects of both kinds run. Malformed headers return false and are left to LLVM.
+static bool is_linkable_object(const std::string& raw) {
+    auto read = [&](size_t off, auto& v) {
+        if (off > raw.size() || raw.size() - off < sizeof(v)) return false;
+        std::memcpy(&v, raw.data() + off, sizeof(v));  // little-endian on every supported host
+        return true;
+    };
+    auto u32 = [&](size_t off, uint32_t& v) { return read(off, v); };
+
+    if (raw.compare(0, 6, "\x7f" "ELF\x02\x01") == 0) {  // 64-bit little-endian ELF
+        uint16_t machine, shentsize, shnum;
+        uint64_t shoff;
+        if (!read(18, machine) || machine != 62 || !read(40, shoff) || !read(58, shentsize) ||
+            !read(60, shnum) || shentsize < 64)
+            return false;  // not x86_64
+        for (uint16_t s = 0; s < shnum; ++s) {
+            size_t sh = size_t(shoff) + size_t(s) * shentsize;
+            uint32_t type;
+            uint64_t offset, size;
+            if (!read(sh + 4, type) || !read(sh + 24, offset) || !read(sh + 32, size)) return false;
+            if (type != 4) continue;  // SHT_RELA, 24-byte entries
+            for (uint64_t r = 0; r + 24 <= size; r += 24) {
+                uint64_t info;
+                if (!read(size_t(offset + r + 8), info)) return false;
+                uint32_t rtype = uint32_t(info);
+                if (rtype == 10 || rtype == 11) return true;  // R_X86_64_32, R_X86_64_32S
+            }
+        }
+        return false;
+    }
+
+    uint32_t magic, cputype, ncmds;
+    if (!u32(0, magic) || magic != 0xfeedfacf || !u32(4, cputype) || cputype != 0x0100000c ||
+        !u32(16, ncmds))
+        return false;
+    size_t cmd_off = 32;  // sizeof(mach_header_64)
+    for (uint32_t i = 0; i < ncmds; ++i) {
+        uint32_t cmd, cmdsize, nsects;
+        if (!u32(cmd_off, cmd) || !u32(cmd_off + 4, cmdsize) || cmdsize < 8) return false;
+        if (cmd == 0x19 && u32(cmd_off + 64, nsects)) {  // LC_SEGMENT_64
+            for (uint32_t s = 0; s < nsects; ++s) {
+                size_t sect = cmd_off + 72 + size_t(s) * 80;  // after segment_command_64
+                uint32_t reloff, nreloc;
+                if (!u32(sect + 56, reloff) || !u32(sect + 60, nreloc)) return false;
+                for (uint32_t r = 0; r < nreloc; ++r) {
+                    uint32_t info;
+                    if (!u32(size_t(reloff) + size_t(r) * 8 + 4, info)) return false;
+                    if (info >> 28 == 3) return true;  // r_type: ARM64_RELOC_PAGE21
+                }
+            }
+        }
+        cmd_off += cmdsize;
+    }
+    return false;
+}
+
 // LLVM aborts the process on machine code it cannot parse. Rejecting data without an
 // object-file header catches wrong-format input; a truncated object still aborts.
 static void check_object_header(nb::handle data) {
     Py_buffer view;
     if (PyObject_GetBuffer(data.ptr(), &view, PyBUF_SIMPLE) != 0) throw nb::python_error();
-    std::string raw(static_cast<const char*>(view.buf), std::min<Py_ssize_t>(view.len, 4));
+    std::string raw(static_cast<const char*>(view.buf), view.len);
     PyBuffer_Release(&view);
+    if (is_linkable_object(raw))
+        throw nb::value_error(
+            "machine code is a linkable object from write_object_file; use to_machine");
     static const std::string magics[] = {
         "\xcf\xfa\xed\xfe", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xcf", "\xfe\xed\xfa\xce",  // Mach-O
         "\xca\xfe\xba\xbe",                                                  // fat Mach-O
@@ -421,11 +494,109 @@ struct MidiQueue {
     }
 };
 
+// libsamplerate converter for a quality name, as accepted by resample.
+static int converter_type(const std::string& quality) {
+    if (quality == "best") return SRC_SINC_BEST_QUALITY;
+    if (quality == "medium") return SRC_SINC_MEDIUM_QUALITY;
+    if (quality == "fastest") return SRC_SINC_FASTEST;
+    throw nb::value_error(("unknown quality '" + quality + "', expected best, medium, or fastest").c_str());
+}
+
+static void check_rates(double from, double to) {
+    if (!(from > 0 && to > 0) || !src_is_valid_ratio(to / from))
+        throw nb::value_error(("cannot resample from " + std::to_string(int(from)) + " to " +
+                               std::to_string(int(to)) + " Hz: rates must be positive, " +
+                               "and differ by a factor of at most 256")
+                                  .c_str());
+}
+
+// One channel at from Hz, converted to to Hz, round(frames * to / from) frames long. Call
+// without the GIL, after check_rates.
+static std::vector<float> resample_channel(const float* in, size_t frames, double from, double to,
+                                           int converter) {
+    double ratio = to / from;
+    size_t want = size_t(std::llround(double(frames) * ratio));
+    if (want == 0) return {};
+    // src_simple stops up to 2 frames short. Silence after the end, which libsamplerate
+    // assumes anyway, lets it reach the full length.
+    std::vector<float> padded(in, in + frames);
+    padded.resize(frames + size_t(std::ceil(8 / ratio)));
+    std::vector<float> out(want + 16);
+    SRC_DATA d{};
+    d.data_in = padded.data();
+    d.data_out = out.data();
+    d.input_frames = long(padded.size());
+    d.output_frames = long(out.size());
+    d.end_of_input = 1;
+    d.src_ratio = ratio;
+    if (int err = src_simple(&d, converter, 1))
+        throw std::runtime_error(std::string("resampling failed: ") + src_strerror(err));
+    out.resize(want);  // zeros if libsamplerate still fell short
+    return out;
+}
+
+// The files of one soundfile primitive, decoded once and kept, so that init can rebuild the
+// Soundfile at each sample rate.
+struct SoundSource {
+    struct Part {
+        std::vector<std::vector<float>> channels;  // planar
+        int rate;
+    };
+    std::string url;
+    std::vector<Part> parts;
+    std::unique_ptr<Soundfile> file;
+    int built_for = 0;  // the rate file was built for; 0 means each part's own rate
+
+    // The Soundfile with every part at rate, or at its own rate if rate is 0. Call without the GIL.
+    std::unique_ptr<Soundfile> build(int rate, int converter = SRC_SINC_MEDIUM_QUALITY) const {
+        std::vector<std::vector<std::vector<float>>> converted(parts.size());
+        std::vector<SoundfilePart> out;
+        size_t total = 0;
+        for (size_t i = 0; i < parts.size(); i++) {
+            const Part& p = parts[i];
+            bool convert = rate > 0 && rate != p.rate;
+            if (convert) {
+                check_rates(p.rate, rate);
+                for (const auto& c : p.channels)
+                    converted[i].push_back(
+                        resample_channel(c.data(), c.size(), p.rate, rate, converter));
+            }
+            const auto& chans = convert ? converted[i] : p.channels;
+            SoundfilePart part{{}, int(chans[0].size()), convert ? rate : p.rate};
+            total += chans[0].size();
+            if (total > size_t(INT32_MAX - BUFFER_SIZE))  // Faust indexes frames with int
+                throw std::runtime_error("soundfile '" + url + "' is too long");
+            for (const auto& c : chans) part.fChannels.push_back(c.data());
+            out.push_back(std::move(part));
+        }
+        return std::unique_ptr<Soundfile>(createSoundfileFromParts(out));  // copies the samples
+    }
+};
+
+// Decode a WAV, FLAC, or MP3 file to planar float32 at its own rate. Call without the GIL.
+static SoundSource::Part decode_file(const std::string& path, const char* what) {
+    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, 0);  // file's own format
+    ma_uint64 frames = 0;
+    void* raw = nullptr;
+    ma_result r = ma_decode_file(path.c_str(), &cfg, &frames, &raw);
+    std::unique_ptr<void, void (*)(void*)> owner(raw, [](void* q) { ma_free(q, nullptr); });
+    if (r != MA_SUCCESS || frames == 0)
+        throw std::runtime_error(std::string("cannot decode ") + what + " '" + path + "': " +
+                                 (r != MA_SUCCESS ? ma_result_description(r) : "no audio"));
+    const float* src = static_cast<const float*>(raw);
+    SoundSource::Part part{std::vector<std::vector<float>>(cfg.channels), int(cfg.sampleRate)};
+    for (size_t c = 0; c < cfg.channels; c++) {
+        part.channels[c].resize(frames);
+        for (size_t i = 0; i < frames; i++) part.channels[c][i] = src[i * cfg.channels + c];
+    }
+    return part;
+}
+
 // Decode the files of one soundfile primitive: url is "{'a.wav';'b.wav'}" or a bare name.
 // Each name is tried as given, then in each of dirs. Faust's own loader is not used because
 // it replaces a missing or unreadable file with silence.
-static std::unique_ptr<Soundfile> load_soundfile(const std::string& url,
-                                                 const std::vector<std::string>& dirs) {
+static std::unique_ptr<SoundSource> load_soundfile(const std::string& url,
+                                                   const std::vector<std::string>& dirs) {
     std::vector<std::string> names;
     const char* p = url.c_str();
     if (!parseMenuList2(p, names, false)) names = {url};
@@ -433,9 +604,8 @@ static std::unique_ptr<Soundfile> load_soundfile(const std::string& url,
         throw std::runtime_error("soundfile has more than " +
                                  std::to_string(MAX_SOUNDFILE_PARTS) + " files");
 
-    std::vector<std::vector<float>> data;  // planar samples, one entry per file
-    std::vector<SoundfilePart> parts;
-    size_t total = 0;
+    auto source = std::make_unique<SoundSource>();
+    source->url = url;
     for (const auto& name : names) {
         std::filesystem::path path = name;
         std::error_code ec;
@@ -444,34 +614,20 @@ static std::unique_ptr<Soundfile> load_soundfile(const std::string& url,
         if (!std::filesystem::is_regular_file(path, ec))
             throw std::runtime_error("soundfile '" + name + "' not found");
 
-        ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, 0);  // file's own format
-        ma_uint64 frames = 0;
-        void* raw = nullptr;
-        ma_result r = ma_decode_file(path.string().c_str(), &cfg, &frames, &raw);
-        std::unique_ptr<void, void (*)(void*)> owner(raw, [](void* q) { ma_free(q, nullptr); });
-        if (r != MA_SUCCESS || frames == 0)
-            throw std::runtime_error("cannot decode soundfile '" + path.string() + "': " +
-                                     (r != MA_SUCCESS ? ma_result_description(r) : "no audio"));
-        total += frames;
-        if (total > size_t(INT32_MAX - BUFFER_SIZE))  // Faust indexes frames with int
+        SoundSource::Part part = decode_file(path.string(), "soundfile");
+        if (part.channels[0].size() > size_t(INT32_MAX - BUFFER_SIZE))
             throw std::runtime_error("soundfile '" + name + "' is too long");
-
-        const float* src = static_cast<const float*>(raw);
-        size_t channels = cfg.channels;
-        std::vector<float> planar(frames * channels);
-        SoundfilePart part{{}, int(frames), int(cfg.sampleRate)};
-        for (size_t c = 0; c < channels; c++) {
-            for (size_t i = 0; i < frames; i++) planar[c * frames + i] = src[i * channels + c];
-            part.fChannels.push_back(planar.data() + c * frames);
-        }
-        data.push_back(std::move(planar));  // moving keeps the pointers in part valid
-        parts.push_back(std::move(part));
+        source->parts.push_back(std::move(part));
     }
-    return std::unique_ptr<Soundfile>(createSoundfileFromParts(parts));
+    source->file = source->build(0);
+    return source;
 }
 
 struct Dsp {
-    std::map<std::string, std::unique_ptr<Soundfile>> soundfiles;  // by url; shared by voices
+    std::map<std::string, std::unique_ptr<SoundSource>> soundfiles;  // by url; shared by voices
+    std::vector<std::pair<std::string, Soundfile**>> soundfile_zones;  // every voice's
+    bool resample_soundfiles = true;
+    int resample_converter = SRC_SINC_MEDIUM_QUALITY;
     midi_handler midi_in;
     std::unique_ptr<MidiControls> midi_ui;
     MidiEncoder midi_out;
@@ -527,22 +683,47 @@ struct Dsp {
         midi_out_ui.reset();
     }
 
-    void load_soundfiles(const std::vector<std::string>& dirs) {
+    void load_soundfiles(const std::vector<std::string>& dirs, bool resample, int converter) {
         nb::gil_scoped_release release;
         SoundfileUI found;
         ptr->buildUserInterface(&found);
         for (auto& [url, zone] : found.zones) {
-            auto& file = soundfiles[url];
-            if (!file) file = load_soundfile(url, dirs);
-            *zone = file.get();
+            auto& source = soundfiles[url];
+            if (!source) source = load_soundfile(url, dirs);
+            *zone = source->file.get();
         }
+        soundfile_zones = std::move(found.zones);
+        resample_soundfiles = resample;
+        resample_converter = converter;
+        if (!resample)
+            for (auto& [url, source] : soundfiles) source->parts.clear();  // never rebuilt
+    }
+
+    // Rebuild the soundfiles at sample_rate. Nothing changes unless every file converts.
+    void resample_soundfiles_to(int sample_rate) {
+        if (!resample_soundfiles || sample_rate <= 0) return;
+        std::map<std::string, std::unique_ptr<Soundfile>> rebuilt;
+        for (auto& [url, source] : soundfiles)
+            if (source->built_for != sample_rate)
+                rebuilt[url] = source->build(sample_rate, resample_converter);
+        for (auto& [url, file] : rebuilt) {
+            soundfiles[url]->file = std::move(file);
+            soundfiles[url]->built_for = sample_rate;
+        }
+        for (auto& [url, zone] : soundfile_zones) *zone = soundfiles[url]->file.get();
     }
 
     void init(int sample_rate) {
-        nogil([&] {
-            ptr->init(sample_rate);
-            if (poly) ptr->instanceClear();  // mydsp_poly::init leaves voices marked as playing
-        });
+        nb::gil_scoped_release release;
+        init_nogil(sample_rate);
+    }
+
+    // Call without the GIL.
+    void init_nogil(int sample_rate) {
+        std::lock_guard<std::mutex> lock(mutex);
+        resample_soundfiles_to(sample_rate);
+        ptr->init(sample_rate);
+        if (poly) ptr->instanceClear();  // mydsp_poly::init leaves voices marked as playing
     }
 
     // Queue one message, or return why it is invalid: the audio thread cannot raise. Call
@@ -785,8 +966,7 @@ struct AudioDevice {
                 const std::string& backend)
         : dsp(d) {
         size_t nin = size_t(d.ptr->getNumInputs()), nout = size_t(d.ptr->getNumOutputs());
-        int sample_rate = d.ptr->getSampleRate();
-        if (sample_rate <= 0) throw nb::value_error("call Dsp.init before opening a device");
+        int sample_rate = d.ptr->getSampleRate();  // 0 until Dsp.init: then use the native rate
         if (!nin && !input.empty()) throw nb::value_error("the DSP has no inputs");
 
         scratch.resize((nin + nout) * kBlock);
@@ -799,7 +979,7 @@ struct AudioDevice {
         cfg.capture.format = cfg.playback.format = ma_format_f32;
         cfg.capture.channels = ma_uint32(nin);
         cfg.playback.channels = ma_uint32(nout);
-        cfg.sampleRate = ma_uint32(sample_rate);
+        cfg.sampleRate = ma_uint32(std::max(sample_rate, 0));  // 0: the output's native rate
         cfg.periodSizeInFrames = block_size;
         cfg.pUserData = this;
         cfg.dataCallback = [](ma_device* dev, void* output, const void* input, ma_uint32 frames) {
@@ -819,6 +999,15 @@ struct AudioDevice {
         check_audio(ma_device_init_ex(backends.data(), ma_uint32(backends.size()), nullptr, &cfg,
                                       &device),
                     "open an");
+        if (sample_rate <= 0) {
+            // Computing at the hardware rate avoids miniaudio's linear resampler.
+            try {
+                dsp.init_nogil(int(device.sampleRate));
+            } catch (...) {
+                ma_device_uninit(&device);
+                throw;
+            }
+        }
         std::lock_guard<std::mutex> lock(registry_mutex);
         registry.insert(this);
     }
@@ -1033,6 +1222,84 @@ NB_MODULE(_core, m) {
     m.def("machine_target", [] { return faust_nogil(getDSPMachineTarget); },
           "LLVM target (triple:cpu) of this machine.");
 
+    // For the CLI: any file miniaudio decodes, and WAV in the sample formats people use.
+    m.def("_read_audio", [](const std::string& path) {
+        SoundSource::Part part = [&] {
+            nb::gil_scoped_release release;
+            return decode_file(path, "audio file");
+        }();
+        nb::object array = nb::module_::import_("array").attr("array");
+        nb::list channels;
+        for (const auto& c : part.channels)
+            channels.append(array("f", nb::bytes(c.data(), c.size() * sizeof(float))));
+        return nb::make_tuple(channels, part.rate);
+    }, "path"_a, nb::sig("def _read_audio(path: str) -> tuple[list[array.array[float]], int]"));
+
+    m.def("_write_wav", [](const std::string& path, nb::handle data, int rate,
+                           const std::string& format) {
+        ma_format f = format == "s16" ? ma_format_s16 : format == "s24" ? ma_format_s24
+                    : format == "f32" ? ma_format_f32 : ma_format_unknown;
+        if (f == ma_format_unknown)
+            throw nb::value_error(("unknown format '" + format + "', expected s16, s24, or f32").c_str());
+        if (rate <= 0) throw nb::value_error("rate must be positive");
+        Channels<const float> in(data, kAnyChannels, "data");
+        ma_uint32 channels = ma_uint32(in.ptrs.size());
+        if (channels == 0) throw nb::value_error("data has no channels");
+        nb::gil_scoped_release release;
+        ma_encoder_config cfg = ma_encoder_config_init(ma_encoding_format_wav, f, channels, ma_uint32(rate));
+        ma_encoder encoder;
+        ma_result r = ma_encoder_init_file(path.c_str(), &cfg, &encoder);
+        if (r != MA_SUCCESS)
+            throw std::runtime_error("cannot write '" + path + "': " + ma_result_description(r));
+        constexpr size_t kBlock = 4096;
+        std::vector<float> interleaved(kBlock * channels);
+        std::vector<uint8_t> converted(kBlock * channels * ma_get_bytes_per_sample(f));
+        for (size_t start = 0; start < in.frames && r == MA_SUCCESS; start += kBlock) {
+            size_t n = std::min(kBlock, in.frames - start);
+            for (size_t i = 0; i < n; i++)
+                for (size_t c = 0; c < channels; c++)
+                    interleaved[i * channels + c] = in.ptrs[c][start + i];
+            ma_pcm_convert(converted.data(), f, interleaved.data(), ma_format_f32, n * channels,
+                           ma_dither_mode_none);  // clips to [-1, 1] for integer formats
+            ma_uint64 written = 0;
+            r = ma_encoder_write_pcm_frames(&encoder, converted.data(), n, &written);
+            if (r == MA_SUCCESS && written != n) r = MA_IO_ERROR;
+        }
+        ma_encoder_uninit(&encoder);
+        if (r != MA_SUCCESS)
+            throw std::runtime_error("cannot write '" + path + "': " + ma_result_description(r));
+    }, "path"_a, "data"_a, "rate"_a, "format"_a = "s16",
+       nb::sig("def _write_wav(path: str, data: typing_extensions.Buffer | collections.abc.Sequence["
+               "typing_extensions.Buffer], rate: int, format: str = 's16') -> None"));
+
+    m.def(
+        "resample",
+        [](nb::handle data, int from_rate, int to_rate, const std::string& quality) {
+            int converter = converter_type(quality);
+            check_rates(from_rate, to_rate);
+            Channels<const float> in(data, kAnyChannels, "data");
+            std::vector<std::vector<float>> out(in.ptrs.size());
+            {
+                nb::gil_scoped_release release;  // in keeps the buffers referenced
+                for (size_t c = 0; c < out.size(); c++)
+                    out[c] = resample_channel(in.ptrs[c], in.frames, from_rate, to_rate, converter);
+            }
+            nb::object array = nb::module_::import_("array").attr("array");
+            nb::list result;
+            for (const auto& c : out)
+                result.append(array("f", nb::bytes(c.data(), c.size() * sizeof(float))));
+            return result;
+        },
+        "data"_a, "from_rate"_a, "to_rate"_a, "quality"_a = "best",
+        nb::sig("def resample(data: typing_extensions.Buffer | collections.abc.Sequence["
+                "typing_extensions.Buffer], from_rate: int, to_rate: int, quality: str = 'best') "
+                "-> list[array.array[float]]"),
+        "Convert audio from from_rate to to_rate with libsamplerate.\n\n"
+        "data is shaped like compute's arguments: a C-contiguous float32 buffer shaped\n"
+        "(channels, frames), or a sequence of 1-D float32 buffers. Returns one array('f') per\n"
+        "channel. quality is best, medium, or fastest. Raises ValueError for an unknown quality,\n"
+        "or rates that differ by a factor above 256.");
+
     nb::class_<Factory>(m, "Factory", "A Faust program compiled to native code by LLVM.")
         .def_static(
             "from_string",
@@ -1104,7 +1371,7 @@ NB_MODULE(_core, m) {
             },
             "machine_code"_a,
             nb::sig("def from_machine(machine_code: typing_extensions.Buffer) -> Factory"),
-            "Load a factory from machine code (bytes-like) made on this machine.")
+            "Load a factory from machine code (bytes-like) made by to_machine on this machine.")
         .def_prop_ro("name", [](Factory& f) { return faust_nogil([&] { return f.ptr->getName(); }); })
         .def_prop_ro("sha_key", [](Factory& f) { return faust_nogil([&] { return f.ptr->getSHAKey(); }); })
         .def_prop_ro("dsp_code", [](Factory& f) { return faust_nogil([&] { return f.ptr->getDSPCode(); }); })
@@ -1138,8 +1405,10 @@ NB_MODULE(_core, m) {
         .def(
             "create_dsp",
             [](Factory& f, const std::vector<std::string>& soundfile_dirs,
-               std::optional<int> nvoices, Factory* effect) {
+               std::optional<int> nvoices, Factory* effect, bool resample,
+               const std::string& resample_quality) {
                 if (nvoices && *nvoices < 0) throw nb::value_error("nvoices must not be negative");
+                int converter = converter_type(resample_quality);
                 auto dsp = faust_nogil([&] {
                     std::unique_ptr<::dsp> instance(f.ptr->createDSPInstance());
                     std::unique_ptr<::dsp> fx(effect ? effect->ptr->createDSPInstance() : nullptr);
@@ -1154,11 +1423,13 @@ NB_MODULE(_core, m) {
                     }
                     return std::make_unique<Dsp>(instance.release(), fx.release(), n);
                 });
-                dsp->load_soundfiles(soundfile_dirs);
+                dsp->load_soundfiles(soundfile_dirs, resample, converter);
                 return dsp.release();
             },
             "soundfile_dirs"_a = std::vector<std::string>{}, "nvoices"_a = nb::none(),
-            "effect"_a = nb::none(), nb::keep_alive<0, 1>(), nb::keep_alive<0, 4>(),
+            "effect"_a = nb::none(), "resample"_a = true, "resample_quality"_a = "medium",
+            nb::keep_alive<0, 1>(),
+            nb::keep_alive<0, 4>(),
             "Create a DSP instance.\n\n"
             "soundfile_dirs: where soundfile primitives look for relative names (WAV, FLAC, MP3)\n"
             "after the working directory. Raises RuntimeError if a file cannot be loaded.\n\n"
@@ -1166,7 +1437,11 @@ NB_MODULE(_core, m) {
             "(or key), gain (or vel, velocity), and gate. 0 means one plain instance. None uses\n"
             "the program's nvoices option, or 0.\n\n"
             "effect: a factory run once on the output, after the voices are mixed. It must have\n"
-            "as many inputs as this one has outputs.");
+            "as many inputs as this one has outputs.\n\n"
+            "resample: convert soundfiles to the rate passed to init, which the soundfile rate\n"
+            "output then reports. False keeps each file at its own rate.\n\n"
+            "resample_quality: best, medium, or fastest, as for resample(). medium is 3.4x\n"
+            "faster than best, with a 90% passband.");
 
     nb::class_<Control>(m, "Control", "A control or bargraph of a Dsp.")
         .def_ro("path", &Control::path)
@@ -1342,11 +1617,13 @@ NB_MODULE(_core, m) {
         .def(nb::init<Dsp&, const std::string&, const std::string&, uint32_t, const std::string&>(),
              nb::arg(), nb::kw_only(), "output"_a = "", "input"_a = "", "block_size"_a = 0, "backend"_a = "",
              nb::keep_alive<1, 2>(),
-             "Open an output, and an input if the DSP has inputs, at the Dsp sample rate. Call\n"
-             "Dsp.init first. output and input are exact names from audio_devices(); \"\" means\n"
-             "the OS default, and the first match wins if names repeat. block_size is a hint in\n"
-             "frames; 0 means the backend default. backend is a miniaudio name such as \"ALSA\"; \"Null\"\n"
-             "runs without hardware. Raises RuntimeError if no device opens.")
+             "Open an output, and an input if the DSP has inputs, at the Dsp sample rate. If\n"
+             "Dsp.init has not been called, open at the output's native rate and call it with\n"
+             "that rate, so the output is not resampled. output and input are exact names from\n"
+             "audio_devices(); \"\" means the OS default, and the first match wins if names\n"
+             "repeat. block_size is a hint in frames; 0 means the backend default. backend is a\n"
+             "miniaudio name such as \"ALSA\"; \"Null\" runs without hardware. Raises\n"
+             "RuntimeError if no device opens.")
         .def("start", &AudioDevice::start, "Start audio. No effect if running.")
         .def("stop", &AudioDevice::stop,
              "Stop audio and any recording, keeping DSP state. No effect if stopped.")

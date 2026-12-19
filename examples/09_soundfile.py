@@ -13,7 +13,8 @@ from pathlib import Path
 from nanofaust import Factory
 
 SR = 48000
-# ma.SR and the file's own rate give the read step, so pitch is right at any DSP rate.
+# init resamples the file to the DSP rate, so rate / ma.SR is 1. With
+# create_dsp(resample=False) the file keeps its own rate, and the ratio corrects the speed.
 SOURCE = """
 import("stdfaust.lib");
 speed = hslider("speed", 1, 0, 4, 0.01);
@@ -50,8 +51,10 @@ def main(out: Path) -> None:
         dsp.set_param("speed", speed)
         block = array.array("f", bytes(4 * SR // 4))  # a quarter second
         dsp.compute([], [block])
-        cycles = sum(a < 0 <= b for a, b in itertools.pairwise(block))
-        print(f"speed {speed}: about {cycles * 4} Hz")
+        # Time from the first to the last upward zero crossing, which does not depend on
+        # where the block ends.
+        ups = [i for i, (a, b) in enumerate(itertools.pairwise(block)) if a < 0 <= b]
+        print(f"speed {speed}: about {(len(ups) - 1) * SR / (ups[-1] - ups[0]):.0f} Hz")
 
 
 if __name__ == "__main__":

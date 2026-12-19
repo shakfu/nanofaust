@@ -6,7 +6,7 @@
 
 .PHONY: all faust example stubs sync build rebuild test lint lint-check format format-check \
         typecheck qa clean distclean wheel dist check publish-test \
-        publish upgrade coverage coverage-html docs release help
+        publish upgrade coverage coverage-html docs docs-serve release help
 
 LIBFAUST := thirdparty/faust/lib/libfaustwithllvm.a
 
@@ -105,10 +105,15 @@ coverage-html:
 	@uv run pytest tests/ -v --cov=src/nanofaust --cov-report=html
 	@echo "Coverage report: htmlcov/index.html"
 
-# Build documentation (sphinx is fetched on demand; add it to the dev group
-# to pin a version)
+# Build documentation into site/ (mkdocs is fetched on demand; add it to the dev
+# group to pin a version)
+MKDOCS := uv run --with mkdocs --with "mkdocstrings[python]" mkdocs
 docs:
-	@uv run --with sphinx sphinx-build -b html docs/ docs/_build/html
+	@$(MKDOCS) build --strict
+
+# Serve the documentation with live reload at http://127.0.0.1:8000
+docs-serve:
+	@$(MKDOCS) serve
 
 # Create a release (bump version, tag, push)
 release:
@@ -160,7 +165,8 @@ help:
 	@echo "  upgrade      - Upgrade all dependencies"
 	@echo "  coverage     - Run tests with coverage"
 	@echo "  coverage-html - Generate HTML coverage report"
-	@echo "  docs         - Build documentation with Sphinx"
+	@echo "  docs         - Build documentation with MkDocs into site/"
+	@echo "  docs-serve   - Serve documentation with live reload"
 	@echo "  release      - Bump version, tag, and prepare release"
 	@echo "  clean        - Remove build artifacts"
 	@echo "  distclean    - Remove all generated files"

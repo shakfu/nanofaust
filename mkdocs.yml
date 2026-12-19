@@ -1,0 +1,28 @@
+site_name: nanofaust
+site_description: Compile Faust to native code with the libfaust LLVM backend
+repo_url: https://github.com/shakfu/nanofaust
+strict: true
+exclude_docs: |
+  dev/
+nav:
+  - Home: index.md
+  - Python API: api.md
+  - Command line: cli.md
+theme: readthedocs
+hooks:
+  - scripts/mkdocs_hooks.py
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            # Static analysis reads _core.pyi, so nanobind functions are documented too.
+            allow_inspection: false
+            members_order: source
+            show_root_heading: false
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            merge_init_into_class: true
+            heading_level: 2
