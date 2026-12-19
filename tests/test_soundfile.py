@@ -69,6 +69,27 @@ def test_search_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert render(factory.create_dsp(dirs), 1)[2, 0] * 32768 == 1
 
 
+DATA = Path(__file__).parent / "data"
+
+
+def test_flac() -> None:
+    """s.flac: lossless 16-bit stereo at 44100 Hz, so samples match exactly."""
+    out = render(reader(f"{{'{DATA}/s.flac'}}", 2).create_dsp(), 4)
+    assert out[:2, 0].tolist() == [4, 44100]
+    assert (out[2:] * 32768).tolist() == [[0, 8192, 16384, -8192], [-8192, 0, 24576, 100]]
+
+
+def test_mp3() -> None:
+    """sine.mp3: 0.25 s of 1000 Hz at 44100 Hz. Lossy, so check length and pitch."""
+    out = render(reader(f"{{'{DATA}/sine.mp3'}}", 1).create_dsp(), 11025)
+    length, rate = int(out[0, 0]), out[1, 0]
+    assert rate == 44100
+    assert abs(length - 11025) <= 1152  # one MP3 frame of encoder padding
+    signal = out[2, : min(length, 11025)]
+    peak_hz = np.argmax(np.abs(np.fft.rfft(signal))) * rate / len(signal)
+    assert abs(peak_hz - 1000) < 10
+
+
 def test_missing_file_raises() -> None:
     with pytest.raises(RuntimeError, match=r"'nope\.wav' not found"):
         reader("{'nope.wav'}", 1).create_dsp()

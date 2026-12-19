@@ -8,15 +8,15 @@ Wheels include free-threaded CPython 3.14t and 3.15t, and importing does not re-
 
 Key features:
 
-- Compile from a string, a `.dsp` file, LLVM bitcode or IR, or cached machine code. In `examples/04_machine_code_cache.py`, reloading machine code takes 0.5 ms and compiling from source takes 114 ms.
+- Compile Faust code from a string, a `.dsp` file, LLVM bitcode or IR, or cached machine code. Export to bitcode, IR, or machine code. In `examples/04_machine_code_cache.py`, reloading machine code is over 100x faster than compiling from source.
 
-- Run `compute` on numpy arrays, `array.array`, or any buffer-protocol or DLPack object, without copying.
+- Process audio held in numpy arrays, `array.array`, or any buffer-protocol or DLPack object. `Dsp.compute` reads the input buffers and writes the output buffers in place, without copying.
 
 - Write a native object file to link into a C program.
 
-- Play a DSP on an audio device, with live input and WAV recording ([miniaudio](https://miniaud.io)).
+- Play a compiled DSP instance on an audio device, with live input and WAV recording ([miniaudio](https://miniaud.io)).
 
-- Play a DSP from MIDI input ports, and send its bargraphs to a MIDI output port ([libremidi](https://github.com/celtera/libremidi)).
+- Play a compiled DSP instance from MIDI input ports, and send its bargraphs to a MIDI output port ([libremidi](https://github.com/celtera/libremidi)).
 
 - Polyphony: voice allocation, with an effect run once after the mix.
 
