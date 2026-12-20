@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Command line - nanofaust</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Command line";
+        var mkdocs_page_input_path = "cli.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> nanofaust
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../api/">Python API</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Command line</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#version">version</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#devices">devices</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#info">info</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#compile">compile</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#generate">generate</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#expand">expand</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#svg">svg</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#render">render</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#play">play</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">nanofaust</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Command line</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/shakfu/nanofaust/edit/master/docs/cli.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="command-line">Command line</h1>
+<p><code>nanofaust COMMAND ...</code> and <code>python3 -m nanofaust COMMAND ...</code> run the same CLI.</p>
+<pre><code class="language-text">usage: nanofaust [-h] [-V] COMMAND ...
+
+Compile and run Faust programs with libfaust's LLVM backend.
+
+positional arguments:
+  COMMAND
+    version      show nanofaust and libfaust versions and the LLVM target
+    devices      list audio devices and MIDI ports
+    info         show a program's inputs, outputs, and controls
+    compile      write LLVM bitcode (.bc), IR (.ll), machine code to reload (.mc), or an object file
+                 to link into C (.o)
+    generate     translate to another language with a Faust backend
+    expand       print the source with every import inlined
+    svg          draw the block diagram as SVG files
+    render       run a program offline into a WAV file
+    play         play a program on an audio device
+
+options:
+  -h, --help     show this help message and exit
+  -V, --version  show program's version number and exit
+</code></pre>
+<h2 id="version">version</h2>
+<pre><code class="language-text">usage: nanofaust version [-h]
+
+options:
+  -h, --help  show this help message and exit
+</code></pre>
+<h2 id="devices">devices</h2>
+<pre><code class="language-text">usage: nanofaust devices [-h] [--backend BACKEND]
+
+options:
+  -h, --help         show this help message and exit
+  --backend BACKEND  miniaudio backend name, e.g. CoreAudio, ALSA
+</code></pre>
+<h2 id="info">info</h2>
+<pre><code class="language-text">usage: nanofaust info [-h] [-I DIR] [--faust-args ARGS] [-O N] [--json] (-c CODE | file)
+
+positional arguments:
+  file               a .dsp file (- for stdin), or .bc, .ll, or .mc made by `compile`
+
+options:
+  -h, --help         show this help message and exit
+  -c, --code CODE    Faust source given inline, instead of FILE
+  -I DIR             search DIR for imports; may repeat
+  --faust-args ARGS  other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -O, --opt-level N  LLVM optimization level; -1 (default) means maximum
+  --json             print the full Faust JSON description
+</code></pre>
+<h2 id="compile">compile</h2>
+<pre><code class="language-text">usage: nanofaust compile [-h] [-I DIR] [--faust-args ARGS] [-O N] -o OUTPUT (-c CODE | file)
+
+positional arguments:
+  file                 a .dsp file (- for stdin), or .bc, .ll, or .mc made by `compile`
+
+options:
+  -h, --help           show this help message and exit
+  -c, --code CODE      Faust source given inline, instead of FILE
+  -I DIR               search DIR for imports; may repeat
+  --faust-args ARGS    other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -O, --opt-level N    LLVM optimization level; -1 (default) means maximum
+  -o, --output OUTPUT  output path; its suffix picks the format
+</code></pre>
+<h2 id="generate">generate</h2>
+<pre><code class="language-text">usage: nanofaust generate [-h] [-I DIR] [--faust-args ARGS] [-l LANG] [-o OUTPUT] (-c CODE | file)
+
+positional arguments:
+  file                 a .dsp file (- for stdin)
+
+options:
+  -h, --help           show this help message and exit
+  -c, --code CODE      Faust source given inline, instead of FILE
+  -I DIR               search DIR for imports; may repeat
+  --faust-args ARGS    other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -l, --lang LANG      backend, e.g. cpp, c, rust (default: cpp)
+  -o, --output OUTPUT  output file (default: stdout)
+</code></pre>
+<h2 id="expand">expand</h2>
+<pre><code class="language-text">usage: nanofaust expand [-h] [-I DIR] [--faust-args ARGS] [-o OUTPUT] (-c CODE | file)
+
+positional arguments:
+  file                 a .dsp file (- for stdin)
+
+options:
+  -h, --help           show this help message and exit
+  -c, --code CODE      Faust source given inline, instead of FILE
+  -I DIR               search DIR for imports; may repeat
+  --faust-args ARGS    other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -o, --output OUTPUT  output file (default: stdout)
+</code></pre>
+<h2 id="svg">svg</h2>
+<pre><code class="language-text">usage: nanofaust svg [-h] [-I DIR] [--faust-args ARGS] [-d OUTPUT_DIR] (-c CODE | file)
+
+positional arguments:
+  file                  a .dsp file (- for stdin)
+
+options:
+  -h, --help            show this help message and exit
+  -c, --code CODE       Faust source given inline, instead of FILE
+  -I DIR                search DIR for imports; may repeat
+  --faust-args ARGS     other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -d, --output-dir OUTPUT_DIR
+                        where NAME-svg/ is created (default: .)
+</code></pre>
+<h2 id="render">render</h2>
+<pre><code class="language-text">usage: nanofaust render [-h] [-I DIR] [--faust-args ARGS] [-O N] [-s NAME=VALUE] -o OUTPUT
+                        [-i INPUT] [-f {s16,s24,f32}] [-d DURATION] [-r RATE]
+                        (-c CODE | file)
+
+positional arguments:
+  file                  a .dsp file (- for stdin), or .bc, .ll, or .mc made by `compile`
+
+options:
+  -h, --help            show this help message and exit
+  -c, --code CODE       Faust source given inline, instead of FILE
+  -I DIR                search DIR for imports; may repeat
+  --faust-args ARGS     other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -O, --opt-level N     LLVM optimization level; -1 (default) means maximum
+  -s, --set NAME=VALUE  set a control by path, short name, or label; may repeat
+  -o, --output OUTPUT   WAV file to write
+  -i, --input INPUT     WAV, FLAC, or MP3 fed to the program's inputs
+  -f, --format {s16,s24,f32}
+                        output samples: 16-bit or 24-bit integer (clipped), or 32-bit float
+                        (default: s16)
+  -d, --duration DURATION
+                        seconds to render (default: the input's length, or 1)
+  -r, --rate RATE       sample rate; the input is resampled to it (default: the input's rate, or
+                        48000)
+</code></pre>
+<h2 id="play">play</h2>
+<pre><code class="language-text">usage: nanofaust play [-h] [-I DIR] [--faust-args ARGS] [-O N] [-s NAME=VALUE] [-r RATE]
+                      [--output OUTPUT] [--input INPUT] [--backend BACKEND]
+                      [--block-size BLOCK_SIZE] [-d DURATION] [--record WAV] [--midi [PORT]]
+                      [--nvoices N] [--effect]
+                      (-c CODE | file)
+
+positional arguments:
+  file                  a .dsp file (- for stdin), or .bc, .ll, or .mc made by `compile`
+
+options:
+  -h, --help            show this help message and exit
+  -c, --code CODE       Faust source given inline, instead of FILE
+  -I DIR                search DIR for imports; may repeat
+  --faust-args ARGS     other compiler flags, as one shell-quoted string, e.g. '-vec -vs 32'
+  -O, --opt-level N     LLVM optimization level; -1 (default) means maximum
+  -s, --set NAME=VALUE  set a control by path, short name, or label; may repeat
+  -r, --rate RATE       sample rate (default: the output's native rate, so nothing is resampled)
+  --output OUTPUT       output device name (default: OS default)
+  --input INPUT         input device name (default: OS default)
+  --backend BACKEND     miniaudio backend; &quot;Null&quot; needs no hardware
+  --block-size BLOCK_SIZE
+                        frames per period, as a hint
+  -d, --duration DURATION
+                        seconds to play (default: until Enter)
+  --record WAV          also write the output to a 32-bit float WAV
+  --midi [PORT]         play from MIDI input: PORT, or every port if none is given
+  --nvoices N           voices for MIDI notes (default: the program's nvoices option)
+  --effect              run the program's `effect` definition once after the voices
+</code></pre>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../api/" class="btn btn-neutral float-left" title="Python API"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/shakfu/nanofaust" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../api/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

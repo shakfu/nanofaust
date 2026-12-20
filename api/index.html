@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Python API - nanofaust</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+        <link href="../assets/_mkdocstrings.css" rel="stylesheet" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Python API";
+        var mkdocs_page_input_path = "api.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> nanofaust
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Python API</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust">nanofaust</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.LIBRARY_DIR">LIBRARY_DIR</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.EMBEDDED_DIR">EMBEDDED_DIR</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.AudioDevice">AudioDevice</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.output">output</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.input">input</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.native_sample_rate">native_sample_rate</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.skipped">skipped</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.start">start</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.stop">stop</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.record">record</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.AudioDevice.stop_recording">stop_recording</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.Control">Control</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Control.kind">kind</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Control.metadata">metadata</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.Dsp">Dsp</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.params">params</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.controls">controls</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.num_voices">num_voices</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.active_voices">active_voices</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.init">init</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.instance_clear">instance_clear</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.instance_reset_user_interface">instance_reset_user_interface</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.midi">midi</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.get_param">get_param</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.set_param">set_param</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Dsp.compute">compute</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.Factory">Factory</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.from_string">from_string</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.from_file">from_file</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.from_bitcode">from_bitcode</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.from_ir">from_ir</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.from_machine">from_machine</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.to_bitcode">to_bitcode</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.to_ir">to_ir</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.to_machine">to_machine</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.write_object_file">write_object_file</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.Factory.create_dsp">create_dsp</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.MidiInput">MidiInput</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.MidiInput.ports">ports</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.MidiInput.close">close</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.MidiOutput">MidiOutput</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.MidiOutput.dropped">dropped</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#nanofaust.MidiOutput.close">close</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.audio_devices">audio_devices</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.expand">expand</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.machine_target">machine_target</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.midi_inputs">midi_inputs</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.midi_outputs">midi_outputs</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.resample">resample</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.version">version</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.generate">generate</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#nanofaust.write_svg">write_svg</a>
+    </li>
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../cli/">Command line</a>
+                </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">nanofaust</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Python API</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/shakfu/nanofaust/edit/master/docs/api.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="python-api">Python API</h1>
+
+
+<div class="doc doc-object doc-module">
+
+
+
+<a id="nanofaust"></a>
+    <div class="doc doc-contents first">
+
+        <p>nanofaust: compile Faust to native code with the libfaust LLVM backend.</p>
+
+
+<details class="example" open>
+  <summary>Example</summary>
+  <blockquote>
+<blockquote>
+<blockquote>
+<p>import numpy as np, nanofaust
+f = nanofaust.Factory.from_string('import("stdfaust.lib"); process = os.osc(440);')
+dsp = f.create_dsp()
+dsp.init(48000)
+out = np.zeros((dsp.num_outputs, 256), dtype=np.float32)
+dsp.compute(np.zeros((0, 256), dtype=np.float32), out)</p>
+</blockquote>
+</blockquote>
+</blockquote>
+</details>
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="nanofaust.LIBRARY_DIR" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">LIBRARY_DIR</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">LIBRARY_DIR</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s1">'libraries'</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The bundled Faust libraries, passed as -I on every compile.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="nanofaust.EMBEDDED_DIR" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">EMBEDDED_DIR</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">EMBEDDED_DIR</span> <span class="o">=</span> <span class="n">LIBRARY_DIR</span> <span class="o">/</span> <span class="s1">'embedded'</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>platform.lib for embedded targets: pass args=["-I", str(EMBEDDED_DIR)].</p>
+
+    </div>
+
+</div>
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.AudioDevice" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">AudioDevice</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">AudioDevice</span><span class="p">(</span>
+    <span class="n">arg0</span><span class="p">:</span> <span class="n">Dsp</span><span class="p">,</span>
+    <span class="o">/</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">output</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="nb">input</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="n">block_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+<span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Runs a Dsp on an audio device, on a native thread without the GIL.
+Use as a context manager, or call start and stop.</p>
+
+        <p>Open an output, and an input if the DSP has inputs, at the Dsp sample rate. If
+Dsp.init has not been called, open at the output's native rate and call it with
+that rate, so the output is not resampled. output and input are exact names from
+audio_devices(); "" means the OS default, and the first match wins if names
+repeat. block_size is a hint in frames; 0 means the backend default. backend is a
+miniaudio name such as "ALSA"; "Null" runs without hardware. Raises
+RuntimeError if no device opens.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.AudioDevice.output" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">output</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">output</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Name of the output device.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.AudioDevice.input" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">input</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nb">input</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Name of the input device, or "" if the DSP has no inputs.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.AudioDevice.native_sample_rate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">native_sample_rate</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">native_sample_rate</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Output hardware rate. miniaudio resamples if it differs from dsp.sample_rate.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.AudioDevice.skipped" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">skipped</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">skipped</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Periods played as silence because another thread was using the Dsp.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.AudioDevice.start" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">start</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">start</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Start audio. No effect if running.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.AudioDevice.stop" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">stop</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">stop</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Stop audio and any recording, keeping DSP state. No effect if stopped.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.AudioDevice.record" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">record</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">record</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Write what the device plays to a 32-bit float WAV file, until stop_recording or stop.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.AudioDevice.stop_recording" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">stop_recording</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">stop_recording</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Finish the file. Raises RuntimeError if it is incomplete. No effect if not recording.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.Control" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">Control</span>
+
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>A control or bargraph of a Dsp.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Control.kind" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">kind</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>button, checkbox, hslider, vslider, nentry, hbargraph, or vbargraph.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Control.metadata" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">metadata</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">metadata</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Such as {"unit": "Hz", "midi": "ctrl 1"}.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.Dsp" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">Dsp</span>
+
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>An instance of a compiled Faust program.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Dsp.params" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">params</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">params</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Control values keyed by full path.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Dsp.controls" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">controls</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">controls</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Control</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Every control and bargraph, with its range and metadata.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Dsp.num_voices" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">num_voices</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">num_voices</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Number of voices, or 0 if not polyphonic.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.Dsp.active_voices" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">active_voices</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">active_voices</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Voices playing or releasing a note.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.init" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">init</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">init</span><span class="p">(</span><span class="n">sample_rate</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Initialize class tables and instance state.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.instance_clear" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">instance_clear</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">instance_clear</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Reset state, keep control values.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.instance_reset_user_interface" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">instance_reset_user_interface</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">instance_reset_user_interface</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Reset control values to their defaults.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.midi" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">midi</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">midi</span><span class="p">(</span><span class="n">message</span><span class="p">:</span> <span class="n">Buffer</span> <span class="o">|</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">int</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Queue one MIDI message, such as [0x90, 60, 100], for the start of the next block.
+Notes play voices; controls with [midi:...] metadata follow their messages.
+SysEx and other messages Faust cannot map are ignored.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.get_param" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">get_param</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">get_param</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Read a control by full path, short name, or label.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.set_param" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">set_param</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">set_param</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Set a control by full path, short name, or label.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Dsp.compute" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">compute</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">compute</span><span class="p">(</span>
+    <span class="n">inputs</span><span class="p">:</span> <span class="n">Buffer</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Buffer</span><span class="p">],</span>
+    <span class="n">outputs</span><span class="p">:</span> <span class="n">Buffer</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Buffer</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Process audio. Each argument is a C-contiguous float32 buffer shaped
+(channels, frames), or a sequence of 1-D float32 buffers, one per channel.
+Any buffer-protocol or DLPack object works (memoryview, array.array,
+numpy). Inputs may be read-only. Buffers are never copied or converted.
+Runs without the GIL; calls on one instance are serialized.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.Factory" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">Factory</span>
+
+
+</h2>
+
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>A Faust program compiled to native code by LLVM.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.from_string" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">from_string</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_string</span><span class="p">(</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"nanofaust"</span><span class="p">,</span>
+    <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[],</span>
+    <span class="n">opt_level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Factory</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Compile Faust source. opt_level -1 means maximum.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.from_file" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">from_file</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_file</span><span class="p">(</span>
+    <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">opt_level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Factory</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Compile a Faust source file. Its imports are also searched for in the file's
+directory, after any -I paths in args and before the Faust libraries.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.from_bitcode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">from_bitcode</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_bitcode</span><span class="p">(</span>
+    <span class="n">bitcode</span><span class="p">:</span> <span class="n">Buffer</span><span class="p">,</span> <span class="n">opt_level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Factory</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Load a factory from LLVM bitcode (bytes-like).</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.from_ir" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">from_ir</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_ir</span><span class="p">(</span><span class="n">ir</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">opt_level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Factory</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Load a factory from textual LLVM IR.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.from_machine" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">from_machine</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-staticmethod"><code>staticmethod</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">from_machine</span><span class="p">(</span><span class="n">machine_code</span><span class="p">:</span> <span class="n">Buffer</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Factory</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Load a factory from machine code (bytes-like) made by to_machine on this machine.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.to_bitcode" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">to_bitcode</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_bitcode</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bytes</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>LLVM bitcode, as written to a .bc file.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.to_ir" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">to_ir</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_ir</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Textual LLVM IR.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.to_machine" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">to_machine</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">to_machine</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bytes</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Native machine code (an object file) for this machine.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.write_object_file" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">write_object_file</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">write_object_file</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Write a native object file (.o) for this machine.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.Factory.create_dsp" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">create_dsp</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">create_dsp</span><span class="p">(</span>
+    <span class="n">soundfile_dirs</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[],</span>
+    <span class="n">nvoices</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">effect</span><span class="p">:</span> <span class="n">Factory</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">resample</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="n">resample_quality</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"medium"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dsp</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Create a DSP instance.</p>
+<p>soundfile_dirs: where soundfile primitives look for relative names (WAV, FLAC, MP3)
+after the working directory. Raises RuntimeError if a file cannot be loaded.</p>
+<p>nvoices: number of voices played by midi() notes, through the controls named freq
+(or key), gain (or vel, velocity), and gate. 0 means one plain instance. None uses
+the program's nvoices option, or 0.</p>
+<p>effect: a factory run once on the output, after the voices are mixed. It must have
+as many inputs as this one has outputs.</p>
+<p>resample: convert soundfiles to the rate passed to init, which the soundfile rate
+output then reports. False keeps each file at its own rate.</p>
+<p>resample_quality: best, medium, or fastest, as for resample(). medium is 3.4x
+faster than best, with a 90% passband.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.MidiInput" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">MidiInput</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">MidiInput</span><span class="p">(</span><span class="n">arg0</span><span class="p">:</span> <span class="n">Dsp</span><span class="p">,</span> <span class="o">/</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">port</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Plays a Dsp from MIDI ports until closed. Use as a context manager, or
+call close.</p>
+
+        <p>Open the port with this exact name from midi_inputs(); the first match wins if
+names repeat. "" opens every port present now, because systems have no default
+MIDI input. Messages go to Dsp.midi. Raises RuntimeError if there is no port.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.MidiInput.ports" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">ports</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">ports</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Names of the ports opened.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.MidiInput.close" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">close</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">close</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Stop receiving. Notes still held keep playing. No effect if closed.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="nanofaust.MidiOutput" class="doc doc-heading">
+            <span class="doc doc-object-name doc-class-name">MidiOutput</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">MidiOutput</span><span class="p">(</span><span class="n">arg0</span><span class="p">:</span> <span class="n">Dsp</span><span class="p">,</span> <span class="o">/</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">port</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+
+
+        <p>Sends the bargraphs that have [midi:...] metadata to a MIDI port until
+closed. Use as a context manager, or call close.</p>
+
+        <p>Open the port with this exact name from midi_outputs(); the first match wins if
+names repeat. Sends the current values, then changes, read once per computed block.
+Raises ValueError if the program has no such bargraph.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="nanofaust.MidiOutput.dropped" class="doc doc-heading">
+            <span class="doc doc-object-name doc-attribute-name">dropped</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="n">dropped</span><span class="p">:</span> <span class="nb">int</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Messages lost because the port was too slow or failed.</p>
+
+    </div>
+
+</div>
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="nanofaust.MidiOutput.close" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">close</span>
+
+
+</h3>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">close</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Send what is queued, then a note-off for each note still on. No effect if closed.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+
+</div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.audio_devices" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">audio_devices</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">audio_devices</span><span class="p">(</span><span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Device names under the keys "output" and "input", the OS default first.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.expand" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">expand</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">expand</span><span class="p">(</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"nanofaust"</span><span class="p">,</span>
+    <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Faust source with every import inlined, so it compiles without the libraries.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.machine_target" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">machine_target</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">machine_target</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>LLVM target (triple:cpu) of this machine.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.midi_inputs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">midi_inputs</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">midi_inputs</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Names of the MIDI input ports, hardware and software.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.midi_outputs" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">midi_outputs</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">midi_outputs</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Names of the MIDI output ports, hardware and software.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.resample" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">resample</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">resample</span><span class="p">(</span>
+    <span class="n">data</span><span class="p">:</span> <span class="n">Buffer</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Buffer</span><span class="p">],</span>
+    <span class="n">from_rate</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">to_rate</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+    <span class="n">quality</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"best"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">array</span><span class="o">.</span><span class="n">array</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Convert audio from from_rate to to_rate with libsamplerate.</p>
+<p>data is shaped like compute's arguments: a C-contiguous float32 buffer shaped
+(channels, frames), or a sequence of 1-D float32 buffers. Returns one array('f') per
+channel. quality is best, medium, or fastest. Raises ValueError for an unknown quality,
+or rates that differ by a factor above 256.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.version" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">version</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">version</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>libfaust version.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.generate" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">generate</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">generate</span><span class="p">(</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">lang</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"cpp"</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"nanofaust"</span><span class="p">,</span>
+    <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Translate Faust source with another Faust backend, such as cpp, c, or rust.</p>
+<p>Raises RuntimeError if the code or lang is invalid, and ValueError for wasm and wast:
+libfaust returns before their output is completely written.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="nanofaust.write_svg" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">write_svg</span>
+
+
+</h2>
+<div class="doc-signature highlight"><pre><span></span><code><span class="nf">write_svg</span><span class="p">(</span>
+    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">out_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"nanofaust"</span><span class="p">,</span>
+    <span class="n">args</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Write the block diagram of Faust source as linked SVG files.</p>
+<p>Creates out_dir/NAME-svg, replacing it if present, and returns its process.svg.</p>
+
+
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href=".." class="btn btn-neutral float-left" title="Home"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../cli/" class="btn btn-neutral float-right" title="Command line">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/shakfu/nanofaust" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href=".." style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../cli/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
