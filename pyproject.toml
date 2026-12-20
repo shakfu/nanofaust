@@ -27,6 +27,8 @@ nanofaust = "nanofaust.__main__:main"
 
 [dependency-groups]
 dev = [
+    "mkdocs>=1.6.1",
+    "mkdocstrings[python]>=1.0.6",
     "mypy>=2.4.1",
     "nanobind",
     "numpy",
@@ -44,15 +46,15 @@ build-backend = "scikit_build_core.build"
 wheel.packages = ["src/nanofaust"]
 # abi3 wheel for CPython 3.12+; older and free-threaded builds keep version tags.
 wheel.py-api = "cp312"
+wheel.exclude = ["*.cpp", "*.hpp"]
+# libremidi and libsamplerate are compiled in, and their licenses require the notice in binaries.
+wheel.license-files = ["LICENSE", "thirdparty/libremidi/LICENSE.md", "thirdparty/libsamplerate/COPYING"]
 cmake.args = []
 cmake.define = {}
 cmake.build-type = "Release"
 cmake.source-dir = "."
 sdist.include = []
 sdist.exclude = []
-wheel.exclude = ["*.cpp", "*.hpp"]
-# libremidi and libsamplerate are compiled in, and their licenses require the notice in binaries.
-wheel.license-files = ["LICENSE", "thirdparty/libremidi/LICENSE.md", "thirdparty/libsamplerate/COPYING"]
 
 [tool.mypy]
 strict = true

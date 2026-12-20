@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `make docs-deploy` builds the docs and pushes them to the `gh-pages` branch with `mkdocs gh-deploy`.
+
+### Fixed
+
+- Compiling the same source with the same flags while an earlier `Factory` of it was alive raised `ValueError: <last flag> needs a value`. libfaust returned the cached factory without the unrecognized-option warning that flag validation reads. Cache hits now skip validation, which the cached factory already passed.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

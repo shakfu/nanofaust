@@ -90,4 +90,9 @@ def test_good_flags_still_work() -> None:
         OSC, "osc", ["-vec", "-vs", "16", "-cn", "Foo", "-lang", "llvm"]
     )
     assert "-vs 16" in f.compile_options and "-cn Foo" in f.compile_options
+    # A cache hit, while f holds the factory, reports no flag warnings to check.
+    g = Factory.from_string(
+        OSC, "osc", ["-vec", "-vs", "16", "-cn", "Foo", "-lang", "llvm"]
+    )
+    assert g.sha_key == f.sha_key
     assert "end-of-args" not in f.compile_options + f.json + expand(OSC, args=["-vec"])

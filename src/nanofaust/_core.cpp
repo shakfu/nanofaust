@@ -207,8 +207,12 @@ static Factory* make_factory(Create&& create, const std::string& what,
                              const std::vector<std::string>& args = {}) {
     std::string error;
     bool wrong_precision = false;
+    bool cached = false;
     llvm_dsp_factory* p = faust_nogil([&] {
+        // A cache hit reports no flag warnings, but its flags passed check_flags before.
+        const std::vector<std::string> keys = getAllDSPFactories();
         llvm_dsp_factory* f = create(error);
+        cached = f && std::ranges::find(keys, f->getSHAKey()) != keys.end();
         if (f && !single_precision(f)) {
             deleteDSPFactory(f);
             f = nullptr;
@@ -221,7 +225,7 @@ static Factory* make_factory(Create&& create, const std::string& what,
     if (wrong_precision) throw nb::value_error("nanofaust supports single precision only");
     if (!p) throw std::runtime_error(error.empty() ? "cannot create factory from " + what : error);
     auto factory = std::make_unique<Factory>(p);
-    check_flags(args, error);
+    if (!cached) check_flags(args, error);
     return factory.release();
 }
 
