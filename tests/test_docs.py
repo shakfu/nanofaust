@@ -14,7 +14,7 @@ from nanofaust._core import _MidiDestination, _write_wav
 
 DOC = Path(__file__).parent.parent / "docs" / "index.md"
 BLOCKS = re.findall(r"```python\n(.*?)```", DOC.read_text(encoding="utf-8"), re.DOTALL)
-MIDI = [b for b in BLOCKS if "MidiInput" in b]
+MIDI = [b for b in BLOCKS if "MidiInput(" in b or "MidiOutput(" in b]
 
 
 class NullDevice(nanofaust.AudioDevice):
@@ -51,7 +51,7 @@ def run(blocks: list[str]) -> dict[str, Any]:
 
 
 def test_home_examples(docdir: Path) -> None:
-    assert len(MIDI) == 1
+    assert len(MIDI) == 2
     ns = run([b for b in BLOCKS if b not in MIDI])
     assert np.abs(ns["outputs"]).max() > 0
     assert ns["dsp"].get_param("freq") == 330

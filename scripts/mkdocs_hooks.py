@@ -1,8 +1,18 @@
-"""MkDocs hook: fill docs/cli.md with the CLI's --help, so the page cannot drift from cli.py."""
+"""MkDocs hooks that generate docs content from nanofaust, so it cannot drift from the code.
+
+- docs/cli.md: the CLI's --help.
+- diagrams/: the block diagram of the Export example's src on docs/index.md.
+"""
 
 import argparse
 import functools
+import re
+import tempfile
+from pathlib import Path
 from typing import Any
+
+from mkdocs.config.defaults import MkDocsConfig
+from mkdocs.structure.files import File, Files
 
 MARKER = "<!-- cli-help -->"
 WIDTH = 100
@@ -25,3 +35,18 @@ def cli_help() -> str:
 
 def on_page_markdown(markdown: str, **kwargs: Any) -> str:
     return markdown.replace(MARKER, cli_help()) if MARKER in markdown else markdown
+
+
+def on_files(files: Files, config: MkDocsConfig) -> Files:
+    from nanofaust import write_svg
+
+    page = Path(config.docs_dir, "index.md").read_text(encoding="utf-8")
+    match = re.search(r"^src = '(.+)'$", page, re.MULTILINE)
+    if not match:
+        raise ValueError("index.md: no src = '...' line for the block diagram")
+    with tempfile.TemporaryDirectory() as tmp:
+        for svg in write_svg(match[1], tmp).parent.iterdir():
+            files.append(
+                File.generated(config, f"diagrams/{svg.name}", content=svg.read_bytes())
+            )
+    return files
